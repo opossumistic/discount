@@ -245,13 +245,28 @@ section.match-section .match.is-ignored {
 .band-medium .score-pill .value { color: var(--medium); }
 .band-low .score-pill .value { color: var(--low); }
 
-.score-pill .band {
-  margin-left: 0.2rem;
-  text-transform: uppercase;
+.score-pill .kind {
+  margin-left: 0.25rem;
   font-size: 0.62rem;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   color: var(--muted);
   font-weight: 600;
+}
+
+.kind-exact .score-pill {
+  background: #e8f6ec;
+}
+
+.kind-exact .score-pill .kind {
+  color: var(--ok);
+}
+
+.kind-fuzzy .score-pill {
+  background: #eef3f9;
+}
+
+.kind-fuzzy .score-pill .kind {
+  color: var(--accent);
 }
 
 .icon-actions {

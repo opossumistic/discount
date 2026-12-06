@@ -1,11 +1,12 @@
 {# Expects: row, mode ('local'|'static') #}
 {% from "_icons.html" import icon_eye, icon_eye_off, icon_ban, icon_check %}
 <article
-  class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}"
+  class="match band-{{ row.band }} kind-{{ row.reason|match_kind }}{% if row.watched %} is-watched{% endif %}"
   {% if mode == 'static' %}
   data-art-id="{{ row.art_id }}"
   data-source="{{ row.source }}"
   data-band="{{ row.band }}"
+  data-kind="{{ row.reason|match_kind }}"
   data-score="{{ '%.4f'|format(row.score) }}"
   data-buy-count="{{ row.buy_count }}"
   data-watched="{{ 1 if row.watched else 0 }}"
@@ -24,9 +25,9 @@
         {{ row.product_name }}
         {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
       </h3>
-      <span class="score-pill" title="Score">
+      <span class="score-pill" title="{{ row.reason }}">
         <span class="value">{{ '%.0f'|format(row.score) }}</span>
-        <span class="band">{{ row.band }}</span>
+        <span class="kind">{{ row.reason|match_kind_label }}</span>
       </span>
       <div class="icon-actions">
         {% if mode == 'local' %}
@@ -119,7 +120,7 @@
       <summary>Details</summary>
       {% if row.description %}<p>{{ row.description }}</p>{% endif %}
       <p>
-        Treffer: {{ row.reason }}
+        {{ row.reason|match_kind_label }} · {{ row.reason }}
         {% if row.valid_from or row.valid_to %}
         · {{ row.valid_from|de_date }} – {{ row.valid_to|de_date }}
         {% endif %}

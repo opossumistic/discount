@@ -64,7 +64,19 @@ def de_money(value: Any) -> str:
         return str(value)
 
 
+def match_kind(reason: Any) -> str:
+    """exact art_id=… → exact; everything else → fuzzy/alternative."""
+    text = str(reason or "").casefold()
+    return "exact" if text.startswith("exact") else "fuzzy"
+
+
+def match_kind_label(reason: Any) -> str:
+    return "Treffer" if match_kind(reason) == "exact" else "Alternative"
+
+
 def register_filters(env) -> None:
     env.filters["de_date"] = de_date
     env.filters["de_datetime"] = de_datetime
     env.filters["de_money"] = de_money
+    env.filters["match_kind"] = match_kind
+    env.filters["match_kind_label"] = match_kind_label
