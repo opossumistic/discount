@@ -125,13 +125,13 @@ class SyncService:
         return len(watched_ids)
 
     def refresh_prices_from_stored_receipts(self, conn) -> int:
-        """Recompute last/min unit prices from stored receipt JSON (backfill + consistency)."""
+        """Recompute buy_count + last/min unit prices from stored receipt JSON."""
         import json
 
         rows = conn.execute(
             "SELECT date, raw_json FROM receipts ORDER BY date ASC"
         ).fetchall()
-        prices: dict[str, dict[str, float | None]] = {}
+        agg: dict[str, dict[str, Any]] = {}
         for row in rows:
             date = str(row["date"] or "")
             try:
@@ -142,12 +142,19 @@ class SyncService:
                 art_id = str(item.get("art_id") or "")
                 if not art_id:
                     continue
+                entry = agg.setdefault(
+                    art_id,
+                    {
+                        "buy_count": 0,
+                        "last_price": None,
+                        "min_price": None,
+                        "last_bought": "",
+                    },
+                )
+                entry["buy_count"] += 1
                 amount = parse_unit_price(item.get("unit_price"))
                 if amount is None:
                     continue
-                entry = prices.setdefault(
-                    art_id, {"last_price": None, "min_price": None, "last_bought": ""}
-                )
                 if entry["min_price"] is None or amount < float(entry["min_price"]):
                     entry["min_price"] = amount
                 if date >= str(entry["last_bought"]):
@@ -155,14 +162,19 @@ class SyncService:
                     entry["last_price"] = amount
 
         updated = 0
-        for art_id, entry in prices.items():
+        for art_id, entry in agg.items():
             cur = conn.execute(
                 """
                 UPDATE products
-                SET last_price = ?, min_price = ?
+                SET buy_count = ?, last_price = ?, min_price = ?
                 WHERE art_id = ?
                 """,
-                (entry["last_price"], entry["min_price"], art_id),
+                (
+                    entry["buy_count"],
+                    entry["last_price"],
+                    entry["min_price"],
+                    art_id,
+                ),
             )
             updated += cur.rowcount
         return updated
