@@ -26,12 +26,47 @@
       <div><span class="n">{{ product_count }}</span> Produkte</div>
       <div><span class="n">{{ coupon_count }}</span> Coupons</div>
       <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
-      <div><span class="n">{{ matches|length }}</span> Matches</div>
+      <div><span class="n" id="visible-match-count">{{ matches|length }}</span> Matches</div>
     </div>
     <div class="meta">
       <p>Letzter Sync: <strong>{{ last_sync or "unbekannt" }}</strong></p>
-      <p>Sortierung: <strong>Häufigkeit → Score</strong> · Activate nur lokal · Ignore blendet sofort aus</p>
+      <p>Filter clientseitig · Activate nur lokal · Ignore/Watch sofort</p>
     </div>
+    {% if matches %}
+    <form class="filters" id="match-filters">
+      <label>
+        Quelle
+        <select name="source">
+          <option value="">alle</option>
+          <option value="coupon">coupon</option>
+          <option value="leaflet">leaflet</option>
+        </select>
+      </label>
+      <label>
+        Confidence
+        <select name="band">
+          <option value="">alle</option>
+          <option value="high">high (≥90)</option>
+          <option value="medium">medium (80–89)</option>
+          <option value="low">low (72–79)</option>
+        </select>
+      </label>
+      <label>
+        Sortierung
+        <select name="sort">
+          <option value="frequency">Häufigkeit</option>
+          <option value="savings_eur">Ersparnis €</option>
+          <option value="savings_pct">Ersparnis %</option>
+          <option value="score">Match-Score</option>
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="inactive_only" value="true">
+        nur inaktive Coupons
+      </label>
+      <button type="submit">Filtern</button>
+    </form>
+    {% endif %}
   </section>
 
   {% if not matches %}
@@ -41,11 +76,23 @@
   {% else %}
 
   {% for source_name, rows in grouped.items() %}
-  <section class="panel">
+  <section class="panel match-section" data-section-source="{{ source_name }}">
     <h2>{{ "Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
     <div class="match-list">
       {% for row in rows %}
-      <article class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}" data-art-id="{{ row.art_id }}">
+      <article
+        class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}"
+        data-art-id="{{ row.art_id }}"
+        data-source="{{ row.source }}"
+        data-band="{{ row.band }}"
+        data-score="{{ '%.4f'|format(row.score) }}"
+        data-buy-count="{{ row.buy_count }}"
+        data-watched="{{ 1 if row.watched else 0 }}"
+        data-activated="{{ 1 if row.is_activated else 0 }}"
+        data-savings-amount="{% if row.savings_amount is not none %}{{ '%.4f'|format(row.savings_amount) }}{% endif %}"
+        data-savings-pct="{% if row.savings_pct is not none %}{{ '%.4f'|format(row.savings_pct) }}{% endif %}"
+        data-title="{{ row.offer_title }}"
+      >
         <div class="score">
           <span class="value">{{ '%.0f'|format(row.score) }}</span>
           <span class="band">{{ row.band }}</span>
@@ -111,6 +158,9 @@
   </section>
   {% endfor %}
 
+  <section class="panel empty" id="filter-empty" hidden>
+    <p>Keine Matches für diese Filter.</p>
+  </section>
   {% endif %}
   <script>
     (function () {
@@ -123,10 +173,12 @@
           el.classList.add("is-ignored");
           el.hidden = true;
         });
+        applyFilters();
       }
 
       function markWatched(el) {
         el.classList.add("is-watched");
+        el.setAttribute("data-watched", "1");
         var h3 = el.querySelector("h3");
         if (h3 && !h3.querySelector(".pill.watch")) {
           var pill = document.createElement("span");
@@ -137,12 +189,10 @@
         }
         var watchForm = el.querySelector('form[data-action="watch"]');
         if (watchForm) watchForm.remove();
-        var list = el.parentElement;
-        if (list) list.prepend(el);
+        applyFilters();
       }
 
       function postOk(response) {
-        // redirect:manual → 303 same-origin, or opaqueredirect in some engines
         return (
           response.status === 303 ||
           response.status === 204 ||
@@ -151,27 +201,143 @@
         );
       }
 
-      document.querySelectorAll("form[data-action]").forEach(function (form) {
+      function num(el, attr) {
+        var raw = el.getAttribute(attr);
+        if (raw === null || raw === "") return null;
+        var value = Number(raw);
+        return Number.isFinite(value) ? value : null;
+      }
+
+      function cmpNullLast(a, b, desc) {
+        if (a === null && b === null) return 0;
+        if (a === null) return 1;
+        if (b === null) return -1;
+        return desc ? b - a : a - b;
+      }
+
+      function compareCards(a, b, sort) {
+        var watched = Number(b.getAttribute("data-watched") || 0) - Number(a.getAttribute("data-watched") || 0);
+        if (watched) return watched;
+        if (sort === "savings_eur") {
+          var sa = cmpNullLast(num(a, "data-savings-amount"), num(b, "data-savings-amount"), true);
+          if (sa) return sa;
+        } else if (sort === "savings_pct") {
+          var sp = cmpNullLast(num(a, "data-savings-pct"), num(b, "data-savings-pct"), true);
+          if (sp) return sp;
+        } else if (sort === "score") {
+          var sc = cmpNullLast(num(a, "data-score"), num(b, "data-score"), true);
+          if (sc) return sc;
+        } else {
+          var freq = cmpNullLast(num(a, "data-buy-count"), num(b, "data-buy-count"), true);
+          if (freq) return freq;
+          var scoreFallback = cmpNullLast(num(a, "data-score"), num(b, "data-score"), true);
+          if (scoreFallback) return scoreFallback;
+        }
+        return (a.getAttribute("data-title") || "").localeCompare(b.getAttribute("data-title") || "", "de");
+      }
+
+      function readFilterState() {
+        var form = document.getElementById("match-filters");
+        if (!form) {
+          return { source: "", band: "", sort: "frequency", inactiveOnly: false };
+        }
+        return {
+          source: form.source.value || "",
+          band: form.band.value || "",
+          sort: form.sort.value || "frequency",
+          inactiveOnly: form.inactive_only.checked,
+        };
+      }
+
+      function writeUrl(state) {
+        var params = new URLSearchParams();
+        if (state.source) params.set("source", state.source);
+        if (state.band) params.set("band", state.band);
+        if (state.sort && state.sort !== "frequency") params.set("sort", state.sort);
+        if (state.inactiveOnly) params.set("inactive_only", "true");
+        var qs = params.toString();
+        var next = qs ? "?" + qs : location.pathname;
+        history.replaceState(null, "", next);
+      }
+
+      function loadFiltersFromUrl() {
+        var form = document.getElementById("match-filters");
+        if (!form) return;
+        var params = new URLSearchParams(location.search);
+        if (params.has("source")) form.source.value = params.get("source") || "";
+        if (params.has("band")) form.band.value = params.get("band") || "";
+        if (params.has("sort")) form.sort.value = params.get("sort") || "frequency";
+        form.inactive_only.checked = params.get("inactive_only") === "true";
+      }
+
+      function applyFilters() {
+        var state = readFilterState();
+        var visible = 0;
+        document.querySelectorAll("section.match-section").forEach(function (section) {
+          var list = section.querySelector(".match-list");
+          if (!list) return;
+          var cards = Array.prototype.slice.call(list.querySelectorAll("article.match"));
+          cards.sort(function (a, b) { return compareCards(a, b, state.sort); });
+          cards.forEach(function (card) { list.appendChild(card); });
+
+          var sectionVisible = 0;
+          cards.forEach(function (card) {
+            if (card.classList.contains("is-ignored")) {
+              card.hidden = true;
+              return;
+            }
+            var source = card.getAttribute("data-source") || "";
+            var band = card.getAttribute("data-band") || "";
+            var activated = card.getAttribute("data-activated") === "1";
+            var show = true;
+            if (state.source && source !== state.source) show = false;
+            if (state.band && band !== state.band) show = false;
+            if (state.inactiveOnly && source === "coupon" && activated) show = false;
+            card.hidden = !show;
+            if (show) {
+              sectionVisible += 1;
+              visible += 1;
+            }
+          });
+          section.hidden = sectionVisible === 0;
+        });
+
+        var countEl = document.getElementById("visible-match-count");
+        if (countEl) countEl.textContent = String(visible);
+        var empty = document.getElementById("filter-empty");
+        if (empty) empty.hidden = visible > 0;
+        writeUrl(state);
+      }
+
+      var form = document.getElementById("match-filters");
+      if (form) {
+        loadFiltersFromUrl();
         form.addEventListener("submit", function (event) {
           event.preventDefault();
-          var action = form.getAttribute("data-action");
-          var artId = (new FormData(form).get("art_id") || "").toString();
+          applyFilters();
+        });
+        form.addEventListener("change", applyFilters);
+      }
+
+      document.querySelectorAll("form[data-action]").forEach(function (actionForm) {
+        actionForm.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var action = actionForm.getAttribute("data-action");
+          var artId = (new FormData(actionForm).get("art_id") || "").toString();
           if (!artId) return;
 
-          var button = form.querySelector("button");
+          var button = actionForm.querySelector("button");
           if (button) button.disabled = true;
 
-          fetch(form.getAttribute("action"), {
+          fetch(actionForm.getAttribute("action"), {
             method: "POST",
-            body: new FormData(form),
+            body: new FormData(actionForm),
             credentials: "same-origin",
             redirect: "manual",
             cache: "no-store",
           })
             .then(function (response) {
-              if (!postOk(response)) {
-                throw new Error("HTTP " + response.status);
-              }
+              if (!postOk(response)) throw new Error("HTTP " + response.status);
               if (action === "ignore") {
                 hideIgnored(artId);
                 return;
@@ -180,7 +346,7 @@
             })
             .catch(function () {
               if (button) button.disabled = false;
-              form.submit(); // fallback: classic POST + redirect
+              actionForm.submit();
             });
         });
       });
@@ -203,14 +369,30 @@
           document.querySelectorAll("article.match[data-art-id]").forEach(function (el) {
             var artId = el.getAttribute("data-art-id");
             if (ignored.has(artId)) {
-              hideIgnored(artId);
+              el.classList.add("is-ignored");
+              el.hidden = true;
               return;
             }
-            if (watched.has(artId)) markWatched(el);
+            if (watched.has(artId)) {
+              el.classList.add("is-watched");
+              el.setAttribute("data-watched", "1");
+              var h3 = el.querySelector("h3");
+              if (h3 && !h3.querySelector(".pill.watch")) {
+                var pill = document.createElement("span");
+                pill.className = "pill watch";
+                pill.textContent = "beobachtet";
+                h3.appendChild(document.createTextNode(" "));
+                h3.appendChild(pill);
+              }
+              var watchForm = el.querySelector('form[data-action="watch"]');
+              if (watchForm) watchForm.remove();
+            }
           });
+          applyFilters();
         })
         .catch(function (err) {
           console.warn("ignore/watch sync failed", err);
+          applyFilters();
         });
     })();
   </script>

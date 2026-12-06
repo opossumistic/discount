@@ -54,6 +54,8 @@ Coupon-Activate nur lokal / in der Lidl-App.
 
 **Stats:** `/stats` lokal bzw. `stats.html` remote — Ausgaben, Belege, Ø-Warenkorb, Monatsverlauf, Top-Produkte, Filialen.
 
+**Remote-Filter:** Quelle / Confidence / Sortierung / nur inaktive Coupons laufen clientseitig (URL-Query bleibt teilbar).
+
 ### Secrets (Repo → Settings → Secrets)
 
 | Secret | Inhalt |
