@@ -1,0 +1,20 @@
+<dialog id="scan-modal" class="scan-modal" aria-labelledby="scan-modal-title">
+  <div class="scan-modal-head">
+    <h2 id="scan-modal-title">Barcode scannen</h2>
+    <button type="button" class="scan-modal-close" id="scan-close" aria-label="Schließen">×</button>
+  </div>
+  <p id="scan-status" class="sync-stamp">…</p>
+  <div id="reader" class="scan-reader"></div>
+  <div class="manual-ean">
+    <label>
+      EAN manuell
+      <input id="manual-ean" type="text" inputmode="numeric" autocomplete="off" placeholder="z.B. 20011581">
+    </label>
+    <button type="button" id="manual-ean-btn">Nachschlagen</button>
+  </div>
+  <div id="scan-confirm" hidden></div>
+  <div id="scan-results"></div>
+  <p class="scan-modal-actions">
+    <button type="button" id="scan-again" class="ghost" hidden>Erneut scannen</button>
+  </p>
+</dialog>

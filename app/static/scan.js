@@ -5,7 +5,9 @@
   var cfg = window.SCAN_CONFIG || {};
   var catalogUrl = cfg.catalogUrl || "catalog.json";
   var eanMapUrl = cfg.eanMapUrl || "ean.php";
-  var offUrl = cfg.offUrl || null; // optional FastAPI proxy; else call OFF directly
+  var offUrl = cfg.offUrl || null;
+  var autoStart = cfg.autoStart !== false;
+  var modalMode = cfg.mode === "modal" || !!document.getElementById("scan-modal");
 
   var state = {
     catalog: { products: [], offers: [] },
@@ -13,15 +15,20 @@
     scanner: null,
     lastEan: null,
     locked: false,
+    dataReady: null,
   };
 
   var els = {
+    modal: document.getElementById("scan-modal"),
     reader: document.getElementById("reader"),
     status: document.getElementById("scan-status"),
     manual: document.getElementById("manual-ean"),
     manualBtn: document.getElementById("manual-ean-btn"),
     results: document.getElementById("scan-results"),
     confirm: document.getElementById("scan-confirm"),
+    openBtn: document.getElementById("scan-open"),
+    closeBtn: document.getElementById("scan-close"),
+    againBtn: document.getElementById("scan-again"),
   };
 
   function setStatus(msg, isErr) {
@@ -45,7 +52,6 @@
     return n.toFixed(2).replace(".", ",") + " €";
   }
 
-  // OFF/Lidl noise that rarely appears on receipt lines.
   var QUERY_STOP = {
     milbona: 1, dulano: 1, kaese: 1, kase: 1, cheese: 1,
     jung: 1, classic: 1,
@@ -90,7 +96,6 @@
     return state.catalog.products.find(function (p) { return p.art_id === artId; }) || null;
   }
 
-  /** Always top-3 history hits with score > 0 (no hard threshold). */
   function rankProducts(off) {
     var queries = [];
     var full = String((off && (off.query || off.name)) || "").trim();
@@ -214,9 +219,8 @@
       primaryKeys[m.offer.source + ":" + m.offer.external_id] = true;
     });
     var alts = alternativeOffers(product, primaryKeys);
-    // Prefer showing fuzzy-cheaper as alternatives section if not already in matches
     var html = "";
-    html += "<section class=\"panel\">";
+    html += "<section class=\"panel scan-result-panel\">";
     html += "<h2>" + escapeHtml(product.name) + "</h2>";
     if (meta && meta.offQuery) {
       html += "<p class=\"sync-stamp\">OFF: " + escapeHtml(meta.offQuery) + " · EAN " + escapeHtml(meta.ean || "") + "</p>";
@@ -230,7 +234,7 @@
     html += "<td>" + money(product.min_price).replace(" €", "") + "</td>";
     html += "</tr></tbody></table></section>";
 
-    html += "<section class=\"panel\"><h2>Angebote</h2>";
+    html += "<section class=\"panel scan-result-panel\"><h2>Angebote</h2>";
     if (!matches.length) {
       html += "<p class=\"muted\">Kein aktuelles Angebot für dieses Produkt.</p>";
     } else {
@@ -239,18 +243,22 @@
     html += "</section>";
 
     if (alts.length) {
-      html += "<section class=\"panel\"><h2>Günstigere Alternativen</h2>";
+      html += "<section class=\"panel scan-result-panel\"><h2>Günstigere Alternativen</h2>";
       html += "<div class=\"match-list\">" + alts.map(renderOfferRow).join("") + "</div></section>";
     }
 
-    els.results.innerHTML = html;
-    els.confirm.hidden = true;
-    els.confirm.innerHTML = "";
+    if (els.results) els.results.innerHTML = html;
+    if (els.confirm) {
+      els.confirm.hidden = true;
+      els.confirm.innerHTML = "";
+    }
+    if (els.againBtn) els.againBtn.hidden = false;
     state.locked = false;
+    stopScanner();
   }
 
   function showConfirm(ean, off, candidates) {
-    var html = "<section class=\"panel\">";
+    var html = "<section class=\"panel scan-result-panel\">";
     html += "<h2>Welches Produkt?</h2>";
     html += "<p class=\"sync-stamp\">EAN " + escapeHtml(ean);
     if (off && off.query) html += " · OFF: " + escapeHtml(off.query);
@@ -265,25 +273,32 @@
     });
     html += "<button type=\"button\" class=\"confirm-item ghost\" data-idx=\"-1\">Keins davon</button>";
     html += "</div></section>";
-    els.confirm.hidden = false;
-    els.confirm.innerHTML = html;
-    els.results.innerHTML = "";
-    els.confirm.querySelectorAll("button.confirm-item").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var idx = Number(btn.getAttribute("data-idx"));
-        if (idx < 0) {
-          els.confirm.hidden = true;
-          setStatus("Nicht zugeordnet.", false);
-          state.locked = false;
-          return;
-        }
-        var chosen = candidates[idx].product;
-        persistEan(ean, chosen.art_id).then(function () {
-          showProductResult(chosen, { ean: ean, offQuery: off && off.query });
-          setStatus("Gespeichert: " + chosen.name, false);
+    if (els.confirm) {
+      els.confirm.hidden = false;
+      els.confirm.innerHTML = html;
+    }
+    if (els.results) els.results.innerHTML = "";
+    if (els.againBtn) els.againBtn.hidden = true;
+    stopScanner();
+    if (els.confirm) {
+      els.confirm.querySelectorAll("button.confirm-item").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var idx = Number(btn.getAttribute("data-idx"));
+          if (idx < 0) {
+            els.confirm.hidden = true;
+            setStatus("Nicht zugeordnet.", false);
+            state.locked = false;
+            if (modalMode) startScanner();
+            return;
+          }
+          var chosen = candidates[idx].product;
+          persistEan(ean, chosen.art_id).then(function () {
+            showProductResult(chosen, { ean: ean, offQuery: off && off.query });
+            setStatus("Gespeichert: " + chosen.name, false);
+          });
         });
       });
-    });
+    }
   }
 
   function lookupOff(ean) {
@@ -325,9 +340,7 @@
       .then(function (data) {
         if (data && data.map) state.eanMap = data.map;
       })
-      .catch(function () {
-        /* local file:// or missing PHP — map stays in memory for session */
-      });
+      .catch(function () {});
   }
 
   function handleEan(raw) {
@@ -356,59 +369,80 @@
         if (!off || !off.ok) {
           setStatus("Nicht in Open Food Facts: " + ean, true);
           state.locked = false;
+          if (modalMode) startScanner();
           return;
         }
         var candidates = rankProducts(off);
         if (!candidates.length) {
           setStatus("Kein passendes Produkt in deiner Historie für „" + (off.query || "") + "“.", true);
           state.locked = false;
+          if (modalMode) startScanner();
           return;
         }
-        // Always Top-3 Confirm — learn mapping explicitly (OFF names ≠ receipt names).
         showConfirm(ean, off, candidates);
         setStatus("Bitte Produkt bestätigen (Top " + candidates.length + ").", false);
       })
       .catch(function (err) {
         setStatus("Lookup fehlgeschlagen: " + (err && err.message ? err.message : err), true);
         state.locked = false;
+        if (modalMode) startScanner();
+      });
+  }
+
+  function stopScanner() {
+    if (!state.scanner) return Promise.resolve();
+    var sc = state.scanner;
+    state.scanner = null;
+    return sc
+      .stop()
+      .catch(function () {})
+      .then(function () {
+        try { sc.clear(); } catch (e) { /* ignore */ }
       });
   }
 
   function startScanner() {
-    if (!els.reader || typeof Html5Qrcode === "undefined") {
-      setStatus("Scanner-Bibliothek nicht geladen — EAN unten eintippen.", true);
-      return;
+    if (!els.reader) {
+      setStatus("Scanner-UI fehlt.", true);
+      return Promise.resolve();
     }
-    // Retail: EAN/UPC + Code128/39/ITF (Import/Non-Food oft nicht EAN).
-    var formats = [
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.UPC_A,
-      Html5QrcodeSupportedFormats.UPC_E,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.ITF,
-    ];
-    state.scanner = new Html5Qrcode("reader", { formatsToSupport: formats, verbose: false });
-    state.scanner
-      .start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          // Wide strip: EAN-13 is horizontal; tiny height is OK, width matters.
-          qrbox: function (viewW, viewH) {
-            var w = Math.min(viewW, Math.floor(viewW * 0.92));
-            var h = Math.min(110, Math.floor(viewH * 0.55));
-            return { width: Math.max(200, w), height: Math.max(72, h) };
+    if (typeof Html5Qrcode === "undefined") {
+      setStatus("Scanner-Bibliothek nicht geladen — EAN unten eintippen.", true);
+      return Promise.resolve();
+    }
+    return stopScanner().then(function () {
+      if (els.reader) els.reader.innerHTML = "";
+      var formats = [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF,
+      ];
+      state.scanner = new Html5Qrcode("reader", { formatsToSupport: formats, verbose: false });
+      state.lastEan = null;
+      state.locked = false;
+      return state.scanner
+        .start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: function (viewW, viewH) {
+              var w = Math.min(viewW, Math.floor(viewW * 0.92));
+              var h = Math.min(110, Math.floor(viewH * 0.55));
+              return { width: Math.max(200, w), height: Math.max(72, h) };
+            },
           },
-        },
-        function (decoded) { handleEan(decoded); },
-        function () {}
-      )
-      .then(function () { setStatus("Kamera aktiv — Barcode vorhalten.", false); })
-      .catch(function (err) {
-        setStatus("Kamera nicht verfügbar (" + err + "). EAN unten eingeben.", true);
-      });
+          function (decoded) { handleEan(decoded); },
+          function () {}
+        )
+        .then(function () { setStatus("Kamera aktiv — Barcode vorhalten.", false); })
+        .catch(function (err) {
+          setStatus("Kamera nicht verfügbar (" + err + "). EAN unten eingeben.", true);
+        });
+    });
   }
 
   function loadJson(url) {
@@ -418,28 +452,133 @@
     });
   }
 
-  Promise.all([
-    loadJson(catalogUrl),
-    loadJson(eanMapUrl).catch(function () { return { map: {} }; }),
-  ])
-    .then(function (pair) {
-      state.catalog = pair[0] || { products: [], offers: [] };
-      state.eanMap = (pair[1] && pair[1].map) || {};
-      setStatus(
-        state.catalog.products.length +
-          " Produkte · " +
-          state.catalog.offers.length +
-          " Angebote · " +
-          Object.keys(state.eanMap).length +
-          " gespeicherte EANs",
-        false
-      );
-      startScanner();
-    })
-    .catch(function (err) {
-      setStatus("Catalog laden fehlgeschlagen: " + err, true);
-    });
+  function ensureData() {
+    if (state.dataReady) return state.dataReady;
+    setStatus("Lade Catalog…", false);
+    state.dataReady = Promise.all([
+      loadJson(catalogUrl),
+      loadJson(eanMapUrl).catch(function () { return { map: {} }; }),
+    ])
+      .then(function (pair) {
+        state.catalog = pair[0] || { products: [], offers: [] };
+        state.eanMap = (pair[1] && pair[1].map) || {};
+        setStatus(
+          state.catalog.products.length +
+            " Produkte · " +
+            state.catalog.offers.length +
+            " Angebote · " +
+            Object.keys(state.eanMap).length +
+            " gespeicherte EANs",
+          false
+        );
+      })
+      .catch(function (err) {
+        state.dataReady = null;
+        setStatus("Catalog laden fehlgeschlagen: " + err, true);
+        throw err;
+      });
+    return state.dataReady;
+  }
 
+  function resetResultUi() {
+    if (els.results) els.results.innerHTML = "";
+    if (els.confirm) {
+      els.confirm.hidden = true;
+      els.confirm.innerHTML = "";
+    }
+    if (els.againBtn) els.againBtn.hidden = true;
+    if (els.manual) els.manual.value = "";
+    state.lastEan = null;
+    state.locked = false;
+  }
+
+  var libUrl = cfg.html5QrcodeUrl || "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
+  var libReady = null;
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      if (typeof Html5Qrcode !== "undefined") {
+        resolve();
+        return;
+      }
+      if (document.querySelector('script[data-scan-lib="1"]')) {
+        var wait = setInterval(function () {
+          if (typeof Html5Qrcode !== "undefined") {
+            clearInterval(wait);
+            resolve();
+          }
+        }, 50);
+        return;
+      }
+      var s = document.createElement("script");
+      s.src = src;
+      s.async = true;
+      s.setAttribute("data-scan-lib", "1");
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("script " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureLib() {
+    if (!libReady) libReady = loadScript(libUrl);
+    return libReady;
+  }
+
+  function openModal() {
+    if (!els.modal) return;
+    resetResultUi();
+    if (typeof els.modal.showModal === "function") {
+      if (!els.modal.open) els.modal.showModal();
+    } else {
+      els.modal.hidden = false;
+    }
+    document.body.classList.add("scan-modal-open");
+    setStatus("Lade Scanner…", false);
+    ensureLib()
+      .then(function () { return ensureData(); })
+      .then(function () { return startScanner(); })
+      .catch(function (err) {
+        setStatus("Scanner starten fehlgeschlagen: " + err, true);
+      });
+  }
+
+  function closeModal() {
+    stopScanner();
+    if (els.modal) {
+      if (typeof els.modal.close === "function" && els.modal.open) {
+        els.modal.close();
+      } else {
+        els.modal.hidden = true;
+      }
+    }
+    document.body.classList.remove("scan-modal-open");
+  }
+
+  if (els.openBtn) {
+    els.openBtn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      openModal();
+    });
+  }
+  if (els.closeBtn) {
+    els.closeBtn.addEventListener("click", function () { closeModal(); });
+  }
+  if (els.modal) {
+    els.modal.addEventListener("close", function () {
+      stopScanner();
+      document.body.classList.remove("scan-modal-open");
+    });
+    els.modal.addEventListener("cancel", function () { stopScanner(); });
+  }
+  if (els.againBtn) {
+    els.againBtn.addEventListener("click", function () {
+      resetResultUi();
+      ensureLib()
+        .then(function () { return ensureData(); })
+        .then(function () { return startScanner(); });
+    });
+  }
   if (els.manualBtn && els.manual) {
     els.manualBtn.addEventListener("click", function () {
       handleEan(els.manual.value);
@@ -447,5 +586,22 @@
     els.manual.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter") handleEan(els.manual.value);
     });
+  }
+
+  window.LidlScan = {
+    open: openModal,
+    close: closeModal,
+    stop: stopScanner,
+  };
+
+  if (modalMode) {
+    if (location.hash === "#scan") openModal();
+  } else if (autoStart) {
+    ensureLib()
+      .then(function () { return ensureData(); })
+      .then(function () { return startScanner(); })
+      .catch(function (err) {
+        setStatus("Start fehlgeschlagen: " + err, true);
+      });
   }
 })();

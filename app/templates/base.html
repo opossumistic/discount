@@ -27,9 +27,21 @@
   <nav class="site-nav">
     <a href="/" {% if request and request.url.path == '/' %}aria-current="page"{% endif %}>Angebote</a>
     <a href="/stats" {% if request and request.url.path.startswith('/stats') %}aria-current="page"{% endif %}>Stats</a>
-    <a href="/scan" {% if request and request.url.path.startswith('/scan') %}aria-current="page"{% endif %}>Scan</a>
+    <button type="button" class="nav-scan" id="scan-open">Scan</button>
   </nav>
 
   {% block content %}{% endblock %}
+
+  {% include "_scan_modal.html" %}
+  <script>
+    window.SCAN_CONFIG = {
+      mode: "modal",
+      autoStart: false,
+      catalogUrl: "/api/catalog",
+      eanMapUrl: "/api/ean-map",
+      offUrl: "/api/off/"
+    };
+  </script>
+  <script src="/static/scan.js" defer></script>
 </body>
 </html>

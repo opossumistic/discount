@@ -52,7 +52,7 @@ Coupon-Activate nur lokal / in der Lidl-App.
 
 **Remote Ignore / Watch:** SVG-Icon-Buttons → `ignore.php` / `watch.php` (`private/`). Add/Remove; Ignorierte in aufklappbarer Liste. Watch: dauerhaft matchen + oben priorisieren. Sync-Zeit in Europe/Berlin.
 
-**Scan:** `/scan` lokal bzw. `scan.html` remote — Kamera/Barcode → Open Food Facts → Produkt-Confirm → `ean.php` speichert EAN→art_id (`private/ean_map`). Catalog: `catalog.json` (Site-Root).
+**Scan:** Button auf der Startseite öffnet ein Modal — Kamera/Barcode → OFF → Top‑3-Confirm → Historie-KPIs + Angebote/Alternativen. EAN→art_id via `ean.php` / `/api/ean-map`. Catalog: `catalog.json`.
 
 **Stats:** `/stats` lokal bzw. `stats.html` remote — Ausgaben, Belege, Ø-Warenkorb, Monatsverlauf, Top-Produkte, Filialen.
 

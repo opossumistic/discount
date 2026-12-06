@@ -4,27 +4,16 @@
 
 {% block content %}
 <section class="panel">
-  <p id="scan-status" class="sync-stamp">Lade…</p>
-  <div id="reader" class="scan-reader"></div>
-  <div class="manual-ean">
-    <label>
-      EAN manuell (Fallback)
-      <input id="manual-ean" type="text" inputmode="numeric" autocomplete="off" placeholder="z.B. 20011581">
-    </label>
-    <button type="button" id="manual-ean-btn">Nachschlagen</button>
-  </div>
+  <p class="sync-stamp">Scan läuft als Dialog auf der Startseite.</p>
+  <p><a href="/#scan">Scan öffnen</a></p>
 </section>
-
-<div id="scan-confirm" hidden></div>
-<div id="scan-results"></div>
-
 <script>
-  window.SCAN_CONFIG = {
-    catalogUrl: "/api/catalog",
-    eanMapUrl: "/api/ean-map",
-    offUrl: "/api/off/"
-  };
+  window.addEventListener("load", function () {
+    if (window.LidlScan && typeof window.LidlScan.open === "function") {
+      window.LidlScan.open();
+    } else {
+      location.replace("/#scan");
+    }
+  });
 </script>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="/static/scan.js"></script>
 {% endblock %}

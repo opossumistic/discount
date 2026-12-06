@@ -19,7 +19,7 @@
   <nav class="site-nav">
     <a href="./" aria-current="page">Angebote</a>
     <a href="stats.html">Stats</a>
-    <a href="scan.html">Scan</a>
+    <button type="button" class="nav-scan" id="scan-open">Scan</button>
   </nav>
 
   <section class="panel controls">
@@ -419,5 +419,17 @@
         });
     })();
   </script>
+
+  {% include "_scan_modal.html" %}
+  <script>
+    window.SCAN_CONFIG = {
+      mode: "modal",
+      autoStart: false,
+      catalogUrl: "catalog.json",
+      eanMapUrl: "ean.php",
+      offUrl: null
+    };
+  </script>
+  <script src="scan.js" defer></script>
 </body>
 </html>
