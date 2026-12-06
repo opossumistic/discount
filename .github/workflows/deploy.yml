@@ -83,24 +83,45 @@ jobs:
           LIDL_DATABASE_PATH: data/discount.db
         run: python -m scripts.export_static
 
-      # put -r ./site remote/discount would create remote/discount/site/.
-      # Upload a folder named "discount" into the parent www-user dir instead.
-      - name: Stage upload folder
+      # Hetzner SFTP is often chrooted — absolute /usr/www/users/... realpath fails.
+      # SFTP_REMOTE_PATH = Ordnername relativ zum SFTP-Login, z.B. "discount"
+      # (analog Jobboard: dort steht vermutlich "jobhunt", nicht der volle Serverpfad).
+      - name: Deploy via SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           set -euo pipefail
-          rm -rf upload
-          mkdir -p upload/discount
-          cp site/index.html site/style.css upload/discount/
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass
+          REMOTE_DIR="${SFTP_REMOTE_PATH:-discount}"
+          REMOTE_DIR="${REMOTE_DIR#/}"
+          REMOTE_DIR="${REMOTE_DIR%/}"
+          # If someone pasted the absolute www path, keep only the last segment.
+          case "$REMOTE_DIR" in
+            usr/www/users/*/*)
+              REMOTE_DIR="${REMOTE_DIR##*/}"
+              ;;
+            usr/www/users/*)
+              REMOTE_DIR="discount"
+              ;;
+          esac
+          if [ -z "$REMOTE_DIR" ] || [ "$REMOTE_DIR" = "." ]; then
+            REMOTE_DIR="discount"
+          fi
+          echo "Uploading site/ → SFTP cwd / ${REMOTE_DIR}/"
+          printf '%s\n' \
+            "-mkdir ${REMOTE_DIR}" \
+            "cd ${REMOTE_DIR}" \
+            "put site/index.html" \
+            "put site/style.css" \
+            "bye" > /tmp/sftp-batch.txt
+          sshpass -p "$SFTP_PASSWORD" sftp \
+            -P "${SFTP_PORT:-22}" \
+            -oStrictHostKeyChecking=accept-new \
+            -b /tmp/sftp-batch.txt \
+            "${SFTP_USERNAME}@${SFTP_HOST}"
 
-      - name: Deploy via SFTP
-        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
-        with:
-          server: ${{ secrets.SFTP_HOST }}
-          port: ${{ secrets.SFTP_PORT }}
-          username: ${{ secrets.SFTP_USERNAME }}
-          password: ${{ secrets.SFTP_PASSWORD }}
-          ssh_private_key: ""
-          local_path: ./upload/discount
-          remote_path: ${{ secrets.SFTP_REMOTE_PATH }}
-          sftp_only: true
-          delete_remote_files: false

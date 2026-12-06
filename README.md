@@ -59,7 +59,7 @@ Coupon-Activate nur lokal / in der Lidl-App.
 | `SFTP_PORT` | `22` |
 | `SFTP_USERNAME` | FTP/SFTP-User |
 | `SFTP_PASSWORD` | Passwort |
-| `SFTP_REMOTE_PATH` | **Parent**-Verzeichnis, z.B. `/usr/www/users/freundmc` (nicht `…/discount`) — Workflow legt/aktualisiert darin den Ordner `discount/` |
+| `SFTP_REMOTE_PATH` | Relativer Ordnername im SFTP-Login, **`discount`** (nicht `/usr/www/users/…`) |
 | `LIDL_STORE_ID` | optional, Default `DE1266` |
 
 Workflow: `.github/workflows/deploy.yml` — täglich + bei Push auf `main` + manuell.
