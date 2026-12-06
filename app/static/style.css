@@ -217,12 +217,15 @@ section.match-section .match.is-ignored {
 
 .product-title {
   margin: 0;
+  min-width: 0;
   font-size: 1.08rem;
   line-height: 1.25;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.5rem;
   align-items: baseline;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .score-pill {
@@ -306,6 +309,9 @@ section.match-section .match.is-ignored {
   gap: 0.4rem 0.65rem;
   align-items: baseline;
   font-family: "Avenir Next", "Segoe UI", sans-serif;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .buy-stats {
@@ -373,7 +379,6 @@ section.match-section .match.is-ignored {
   flex-wrap: wrap;
   gap: 0.35rem 0.5rem;
   align-items: baseline;
-  white-space: nowrap;
 }
 
 .offer-price {
@@ -405,6 +410,9 @@ section.match-section .match.is-ignored {
 }
 
 a.offer-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -559,10 +567,15 @@ a.offer-link:hover {
 
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .match { grid-template-columns: 48px 1fr; gap: 0.55rem; }
+  .match {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 0.55rem;
+    overflow: hidden;
+  }
   .match-head { grid-template-columns: 1fr auto; }
+  .product-title { grid-column: 1 / -1; }
   .score-pill { grid-column: 1; justify-self: start; }
-  .icon-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .icon-actions { grid-column: 2; grid-row: 2; align-self: center; }
   .top { flex-direction: column; align-items: start; }
   .store { text-align: left; }
   .thumb { width: 48px; height: 48px; }
