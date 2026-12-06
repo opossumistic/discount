@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Form, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from app.config import get_settings
+from app.db import db_session, get_meta, init_db
+from app.queries import SORT_ORDERS, query_matches
+from app.services.sync import SyncService
+from app.services.token_store import TokenStore
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+settings = get_settings()
+init_db(settings.database_path)
+token_store = TokenStore(settings.token_file, bootstrap=settings.refresh_token)
+sync_service = SyncService(settings, token_store)
+
+BASE_DIR = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+app = FastAPI(title="Lidl Discount Dashboard")
+static_dir = BASE_DIR / "static"
+static_dir.mkdir(exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(
+    request: Request,
+    source: str | None = Query(default=None),
+    band: str | None = Query(default=None),
+    inactive_only: bool = Query(default=False),
+    sort: str = Query(default="frequency"),
+) -> HTMLResponse:
+    if sort not in SORT_ORDERS:
+        sort = "frequency"
+    with db_session(settings.database_path) as conn:
+        matches = query_matches(
+            conn,
+            source=source or None,
+            band=band or None,
+            inactive_only=inactive_only,
+            sort=sort,
+        )
+        last_sync = get_meta(conn, "last_sync")
+        store_id = get_meta(conn, "store_id", settings.store_id)
+        product_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM products WHERE ignored = 0"
+        ).fetchone()["c"]
+        offer_count = conn.execute("SELECT COUNT(*) AS c FROM offers").fetchone()["c"]
+        coupon_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
+        ).fetchone()["c"]
+        leaflet_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
+        ).fetchone()["c"]
+        has_token = bool(token_store.read() or settings.refresh_token)
+
+        grouped: dict[str, list[Any]] = {}
+        for row in matches:
+            key = row["source"]
+            grouped.setdefault(key, []).append(row)
+
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {
+            "matches": matches,
+            "grouped": grouped,
+            "last_sync": last_sync,
+            "store_id": store_id,
+            "store_address": settings.store_address,
+            "product_count": product_count,
+            "offer_count": offer_count,
+            "coupon_count": coupon_count,
+            "leaflet_count": leaflet_count,
+            "has_token": has_token,
+            "source": source or "",
+            "band": band or "",
+            "inactive_only": inactive_only,
+            "sort": sort,
+            "message": request.query_params.get("message"),
+            "error": request.query_params.get("error"),
+        },
+    )
+
+
+@app.post("/sync")
+def sync(
+    store_id: str = Form(default=""),
+) -> RedirectResponse:
+    override = store_id.strip() or None
+    with db_session(settings.database_path) as conn:
+        result = sync_service.sync_all(conn, store_id_override=override)
+    if result.get("ok"):
+        warnings = result.get("warnings") or []
+        msg = (
+            f"Sync OK: {result.get('products', 0)} Produkte, "
+            f"{result.get('coupon_offers', 0)} Coupons, "
+            f"{result.get('leaflet_offers', 0)} Leaflet, "
+            f"{result.get('matches', 0)} Matches"
+        )
+        if warnings:
+            msg += " | " + " · ".join(warnings)
+        return RedirectResponse(url=f"/?message={_q(msg)}", status_code=303)
+    return RedirectResponse(
+        url=f"/?error={_q(result.get('error') or 'Sync fehlgeschlagen')}",
+        status_code=303,
+    )
+
+
+@app.post("/rematch")
+def rematch() -> RedirectResponse:
+    with db_session(settings.database_path) as conn:
+        n = sync_service._recompute_matches(conn)
+    return RedirectResponse(
+        url=f"/?message={_q(f'Matching neu berechnet: {n} Treffer')}",
+        status_code=303,
+    )
+
+
+@app.post("/activate/{offer_id}")
+def activate(offer_id: int) -> RedirectResponse:
+    try:
+        with db_session(settings.database_path) as conn:
+            result = sync_service.activate_coupon(conn, offer_id)
+        if result.get("ok"):
+            return RedirectResponse(
+                url=f"/?message={_q('Coupon aktiviert')}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            url=f"/?error={_q(result.get('error') or 'Aktivierung fehlgeschlagen')}",
+            status_code=303,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Activate failed")
+        return RedirectResponse(url=f"/?error={_q(str(exc))}", status_code=303)
+
+
+@app.post("/ignore/{art_id}")
+def ignore_product(art_id: str) -> RedirectResponse:
+    with db_session(settings.database_path) as conn:
+        conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
+        conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
+    return RedirectResponse(url=f"/?message={_q('Produkt ausgeblendet')}", status_code=303)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def _q(value: str) -> str:
+    from urllib.parse import quote
+
+    return quote(value)

@@ -1,0 +1,15 @@
+services:
+  dashboard:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"  # only localhost — put Caddy/Nginx in front
+    env_file:
+      - .env
+    environment:
+      LIDL_TOKEN_FILE: /data/refresh_token
+      LIDL_DATABASE_PATH: /data/discount.db
+    volumes:
+      - ./data:/data
+      - ./app:/app/app:ro
+      - ./scripts:/app/scripts:ro
+    restart: unless-stopped

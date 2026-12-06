@@ -1,0 +1,96 @@
+name: Deploy static dashboard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Daily 06:30 UTC ≈ 07:30 Europe/Berlin (CET)
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-discount
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore Lidl refresh token cache
+        id: token-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/refresh_token
+          key: lidl-token-${{ github.run_id }}
+          restore-keys: |
+            lidl-token-
+
+      - name: Ensure refresh token
+        env:
+          LIDL_REFRESH_TOKEN: ${{ secrets.LIDL_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          if [ -s data/refresh_token ]; then
+            echo "Using cached rotated refresh token"
+          elif [ -n "${LIDL_REFRESH_TOKEN:-}" ]; then
+            printf '%s\n' "$LIDL_REFRESH_TOKEN" > data/refresh_token
+            chmod 600 data/refresh_token
+            echo "Seeded refresh token from secret"
+          else
+            echo "::error::Missing secret LIDL_REFRESH_TOKEN (and no token cache)"
+            exit 1
+          fi
+
+      - name: Sync Lidl data
+        env:
+          LIDL_COUNTRY: DE
+          LIDL_LANGUAGE: de
+          LIDL_STORE_ID: DE1266
+          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
+          LIDL_TOKEN_FILE: data/refresh_token
+          LIDL_DATABASE_PATH: data/discount.db
+        run: |
+          if [ -n "${{ secrets.LIDL_STORE_ID }}" ]; then
+            export LIDL_STORE_ID="${{ secrets.LIDL_STORE_ID }}"
+          fi
+          python -m scripts.sync
+
+      - name: Save rotated refresh token
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: data/refresh_token
+          key: lidl-token-${{ github.run_id }}
+
+      - name: Export static site
+        env:
+          LIDL_STORE_ID: DE1266
+          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
+          LIDL_TOKEN_FILE: data/refresh_token
+          LIDL_DATABASE_PATH: data/discount.db
+        run: python -m scripts.export_static
+
+      - name: Deploy via SFTP
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        with:
+          server: ${{ secrets.SFTP_HOST }}
+          port: ${{ secrets.SFTP_PORT }}
+          username: ${{ secrets.SFTP_USERNAME }}
+          password: ${{ secrets.SFTP_PASSWORD }}
+          ssh_private_key: ""
+          local_path: ./site/*
+          remote_path: ${{ secrets.SFTP_REMOTE_PATH }}
+          sftp_only: true
