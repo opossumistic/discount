@@ -161,6 +161,22 @@ button.ghost {
   letter-spacing: 0.01em;
 }
 
+/* Stacked stamps in scan modal must not collide via negative margin. */
+.scan-modal .sync-stamp {
+  margin: 0.2rem 0 0;
+  display: block;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.scan-modal .panel.scan-result-panel > h2 {
+  margin-bottom: 0.15rem;
+}
+
+.scan-modal .panel.scan-result-panel > h2 + .sync-stamp {
+  margin-top: 0.15rem;
+}
+
 .sync-stamp .warn {
   color: var(--err);
   font-weight: 600;

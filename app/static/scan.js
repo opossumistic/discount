@@ -56,6 +56,11 @@
     milbona: 1, dulano: 1, kaese: 1, kase: 1, cheese: 1,
     jung: 1, classic: 1,
   };
+  // Alone too weak for Top-3 (Bon oft nur „… Kräuter“).
+  var WEAK_TOKENS = {
+    krauter: 1, feine: 1, sahnige: 1, natur: 1, light: 1,
+    bio: 1, frisch: 1, cream: 1,
+  };
 
   function tokenize(text) {
     return String(text || "")
@@ -131,15 +136,33 @@
     return pa - pb;
   }
 
+  function distinctiveTokens(text) {
+    return tokenize(text).filter(function (t) {
+      return !QUERY_STOP[t] && !WEAK_TOKENS[t];
+    });
+  }
+
+  function hasDistinctiveOverlap(queryText, product) {
+    var keys = distinctiveTokens(queryText);
+    if (!keys.length) return true; // only weak tokens → fall back to score
+    var hay = tokenize((product.normalized_name || "") + " " + (product.name || ""));
+    var set = {};
+    hay.forEach(function (t) { set[t] = true; });
+    return keys.some(function (t) { return set[t]; });
+  }
+
   function rankProducts(off) {
     var queries = buildProductQueries(off, null);
     if (!queries.length) return [];
+    var probe = String((off && (off.query || off.name)) || "");
 
     return state.catalog.products
       .map(function (p) {
         return { product: p, score: scoreProductAgainstQueries(p, queries) };
       })
-      .filter(function (x) { return x.score > 0; })
+      .filter(function (x) {
+        return x.score >= 50 && hasDistinctiveOverlap(probe, x.product);
+      })
       .sort(function (a, b) {
         if (b.score !== a.score) return b.score - a.score;
         return (b.product.buy_count || 0) - (a.product.buy_count || 0);
@@ -257,7 +280,8 @@
 
   function renderOfferRow(item) {
     var o = item.offer;
-    var kind = item.kind === "exact" ? "Treffer" : "Alternative";
+    // product_ids hit OR strong fuzzy → Treffer (coupon often has empty product_ids).
+    var kind = item.kind === "exact" || item.score >= 80 ? "Treffer" : "Alternative";
     var price = o.offer_price != null ? money(o.offer_price) : "";
     var list = o.list_price != null ? "<s class=\"list-price\">" + money(o.list_price) + "</s>" : "";
     var link = o.url
@@ -265,7 +289,7 @@
         escapeHtml(o.title) + "</a>"
       : escapeHtml(o.title);
     return (
-      "<article class=\"scan-offer kind-" + (item.kind === "exact" ? "exact" : "fuzzy") + "\">" +
+      "<article class=\"scan-offer kind-" + (kind === "Treffer" ? "exact" : "fuzzy") + "\">" +
       (o.image ? "<img class=\"thumb\" src=\"" + escapeHtml(o.image) + "\" alt=\"\" loading=\"lazy\">" : "") +
       "<div class=\"body\">" +
       "<p class=\"offer-line\">" + link +
@@ -488,7 +512,8 @@
           showMiss(
             ean,
             off,
-            "OFF kennt „" + (off.query || "?") + "“, aber nichts Passendes in deiner Lidl-Kaufhistorie."
+            "OFF: „" + (off.query || "?") + "“. In der Kaufhistorie oft nur Kurzname auf dem Bon " +
+              "(z.B. „Frischkäse Kräuter“) — kein sicherer Treffer auf den OFF-Namen."
           );
           return;
         }
