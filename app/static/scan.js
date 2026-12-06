@@ -429,10 +429,11 @@
           { facingMode: "environment" },
           {
             fps: 10,
+            // Square-ish box: works for horizontal and vertical EAN on packs.
             qrbox: function (viewW, viewH) {
-              var w = Math.min(viewW, Math.floor(viewW * 0.92));
-              var h = Math.min(110, Math.floor(viewH * 0.55));
-              return { width: Math.max(200, w), height: Math.max(72, h) };
+              var side = Math.floor(Math.min(viewW, viewH) * 0.78);
+              side = Math.max(180, Math.min(side, 280));
+              return { width: side, height: side };
             },
           },
           function (decoded) { handleEan(decoded); },
