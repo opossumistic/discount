@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Scan · Lidl Discount</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Lidl Plus · Filiale · Scan</p>
+      <h1>Barcode</h1>
+    </div>
+    <p class="store">{{ store_address }}<br><code>{{ store_id }}</code></p>
+  </header>
+
+  <nav class="site-nav">
+    <a href="./">Angebote</a>
+    <a href="stats.html">Stats</a>
+    <a href="scan.html" aria-current="page">Scan</a>
+  </nav>
+
+  <section class="panel">
+    <p id="scan-status" class="sync-stamp">Lade…</p>
+    <div id="reader" class="scan-reader"></div>
+    <div class="manual-ean">
+      <label>
+        EAN manuell (Fallback)
+        <input id="manual-ean" type="text" inputmode="numeric" autocomplete="off" placeholder="z.B. 20011581">
+      </label>
+      <button type="button" id="manual-ean-btn">Nachschlagen</button>
+    </div>
+  </section>
+
+  <div id="scan-confirm" hidden></div>
+  <div id="scan-results"></div>
+
+  <script>
+    window.SCAN_CONFIG = {
+      catalogUrl: "data/catalog.json",
+      eanMapUrl: "ean.php",
+      offUrl: null
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="scan.js"></script>
+</body>
+</html>

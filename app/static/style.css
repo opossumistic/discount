@@ -492,6 +492,86 @@ a.offer-link:hover {
   color: var(--muted);
 }
 
+.scan-reader {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0.75rem auto 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #111;
+}
+
+.scan-reader video {
+  width: 100% !important;
+}
+
+.manual-ean {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin-top: 1rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+.manual-ean label {
+  flex: 1 1 12rem;
+}
+
+.confirm-list {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+button.confirm-item {
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+
+button.confirm-item:hover {
+  border-color: var(--accent);
+  background: #eef3f9;
+}
+
+button.confirm-item.ghost {
+  color: var(--muted);
+  background: transparent;
+}
+
+.scan-offer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.scan-offer.kind-exact {
+  border-color: #b7dfc2;
+}
+
+.scan-offer .thumb {
+  width: 72px;
+  height: 72px;
+}
+
+#scan-status.err {
+  color: var(--err);
+}
+
 .site-nav {
   display: flex;
   gap: 0.75rem;

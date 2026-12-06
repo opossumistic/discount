@@ -21,6 +21,7 @@ from app.queries import query_matches
 from app.services.art_id_store import ArtIdStore
 from app.services.offer_links import coupon_app_url
 from app.services.purchase_stats import build_purchase_stats
+from app.services.scan_catalog import build_scan_catalog
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
 from app.template_filters import register_filters
@@ -84,6 +85,7 @@ def main() -> int:
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
+        catalog = build_scan_catalog(conn)
 
         grouped: dict[str, list] = {}
         for row in matches:
@@ -109,23 +111,36 @@ def main() -> int:
         **common,
     )
     stats_html = env.get_template("static_stats.html").render(stats=stats, **common)
+    scan_html = env.get_template("static_scan.html").render(**common)
 
     (out_dir / "index.html").write_text(index_html, encoding="utf-8")
     (out_dir / "stats.html").write_text(stats_html, encoding="utf-8")
+    (out_dir / "scan.html").write_text(scan_html, encoding="utf-8")
     shutil.copy2(ROOT / "app" / "static" / "style.css", out_dir / "style.css")
     shutil.copy2(ROOT / "app" / "static" / "favicon.svg", out_dir / "favicon.svg")
+    shutil.copy2(ROOT / "app" / "static" / "scan.js", out_dir / "scan.js")
+
+    data_dir = out_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "catalog.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
 
     hosting = ROOT / "hosting"
     shutil.copy2(hosting / "ignore.php", out_dir / "ignore.php")
     shutil.copy2(hosting / "watch.php", out_dir / "watch.php")
+    shutil.copy2(hosting / "ean.php", out_dir / "ean.php")
     private = out_dir / "private"
     private.mkdir(parents=True, exist_ok=True)
     shutil.copy2(hosting / "private" / ".htaccess", private / ".htaccess")
-    # Do not ship ignore/watch lists — live files on the host must survive deploys.
+    # Do not ship ignore/watch/ean_map — live files on the host must survive deploys.
 
     print(
         f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
-        f"{out_dir / 'stats.html'}, ignore.php, watch.php"
+        f"{out_dir / 'stats.html'}, {out_dir / 'scan.html'}, "
+        f"catalog ({len(catalog['products'])} products / {len(catalog['offers'])} offers), "
+        f"ignore.php, watch.php, ean.php"
     )
     return 0
 

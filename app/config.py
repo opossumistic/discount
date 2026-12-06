@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     token_file: Path = Path("data/refresh_token")
     ignore_file: Path = Path("data/ignored_art_ids")
     watch_file: Path = Path("data/watched_art_ids")
+    ean_map_file: Path = Path("data/ean_map")
     database_path: Path = Path("data/discount.db")
     app_version: str = "17.9.3"
     receipt_months: int = 6

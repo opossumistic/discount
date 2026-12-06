@@ -9,6 +9,7 @@ services:
       LIDL_TOKEN_FILE: /data/refresh_token
       LIDL_IGNORE_FILE: /data/ignored_art_ids
       LIDL_WATCH_FILE: /data/watched_art_ids
+      LIDL_EAN_MAP_FILE: /data/ean_map
       LIDL_DATABASE_PATH: /data/discount.db
     volumes:
       - ./data:/data

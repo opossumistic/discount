@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Scan · Lidl Discount{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <p id="scan-status" class="sync-stamp">Lade…</p>
+  <div id="reader" class="scan-reader"></div>
+  <div class="manual-ean">
+    <label>
+      EAN manuell (Fallback)
+      <input id="manual-ean" type="text" inputmode="numeric" autocomplete="off" placeholder="z.B. 20011581">
+    </label>
+    <button type="button" id="manual-ean-btn">Nachschlagen</button>
+  </div>
+</section>
+
+<div id="scan-confirm" hidden></div>
+<div id="scan-results"></div>
+
+<script>
+  window.SCAN_CONFIG = {
+    catalogUrl: "/api/catalog",
+    eanMapUrl: "/api/ean-map",
+    offUrl: "/api/off/"
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="/static/scan.js"></script>
+{% endblock %}

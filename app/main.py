@@ -5,15 +5,19 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Form, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
 from app.queries import SORT_ORDERS, query_matches
 from app.services.art_id_store import ArtIdStore
+from app.services.ean_map_store import EanMapStore
+from app.services.off_client import lookup_ean
 from app.services.purchase_stats import build_purchase_stats
+from app.services.scan_catalog import build_scan_catalog
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
 from app.template_filters import register_filters
@@ -26,6 +30,7 @@ init_db(settings.database_path)
 token_store = TokenStore(settings.token_file, bootstrap=settings.refresh_token)
 ignore_store = ArtIdStore(settings.ignore_file)
 watch_store = ArtIdStore(settings.watch_file)
+ean_map_store = EanMapStore(settings.ean_map_file)
 sync_service = SyncService(settings, token_store, ignore_store, watch_store)
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -123,6 +128,59 @@ def purchase_stats(request: Request) -> HTMLResponse:
             "store_address": settings.store_address,
         },
     )
+
+
+@app.get("/scan", response_class=HTMLResponse)
+def scan_page(request: Request) -> HTMLResponse:
+    store_id = None
+    with db_session(settings.database_path) as conn:
+        store_id = get_meta(conn, "store_id", settings.store_id)
+    return templates.TemplateResponse(
+        request,
+        "scan.html",
+        {
+            "store_id": store_id,
+            "store_address": settings.store_address,
+        },
+    )
+
+
+@app.get("/api/catalog")
+def api_catalog() -> JSONResponse:
+    with db_session(settings.database_path) as conn:
+        catalog = build_scan_catalog(conn)
+    return JSONResponse(catalog)
+
+
+@app.get("/api/ean-map")
+def api_ean_map_get() -> JSONResponse:
+    return JSONResponse({"map": ean_map_store.read()})
+
+
+class EanMapBody(BaseModel):
+    ean: str = Field(min_length=8, max_length=32)
+    art_id: str = ""
+    action: str = "add"
+
+
+@app.post("/api/ean-map")
+def api_ean_map_post(body: EanMapBody) -> JSONResponse:
+    action = (body.action or "add").strip().lower()
+    if action == "remove":
+        ean_map_store.remove(body.ean)
+    elif action == "add":
+        art_id = body.art_id.strip()
+        if not art_id:
+            return JSONResponse({"ok": False, "error": "bad art_id"}, status_code=400)
+        ean_map_store.set(body.ean, art_id)
+    else:
+        return JSONResponse({"ok": False, "error": "bad action"}, status_code=400)
+    return JSONResponse({"ok": True, "map": ean_map_store.read()})
+
+
+@app.get("/api/off/{ean}")
+def api_off(ean: str) -> JSONResponse:
+    return JSONResponse(lookup_ean(ean, timeout=settings.http_timeout))
 
 
 @app.post("/sync")

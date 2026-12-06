@@ -11,9 +11,12 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import get_settings
 from app.db import db_session, init_db
+from app.services.ean_map_store import EanMapStore
 from app.services.leaflet_client import LeafletClient
 from app.services.matching import match_product_to_offers, prepare_offer_for_match
 from app.services.normalize import normalize_art_id, normalize_name
+from app.services.off_client import lookup_ean
+from app.services.scan_catalog import build_scan_catalog
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
 
@@ -71,11 +74,45 @@ def test_leaflet_sync_without_token() -> None:
     print(f"leaflet sync OK: {result}")
 
 
+def test_ean_map_and_catalog() -> None:
+    settings = get_settings()
+    store = EanMapStore(settings.ean_map_file)
+    store.set("20011581", "135167")
+    store.set("4056489666448", "172794")
+    assert store.get("20011581") == "135167"
+    assert store.get("00020011581") == "135167"
+    assert store.get("4056489666448") == "172794"
+
+    init_db(settings.database_path)
+    with db_session(settings.database_path) as conn:
+        catalog = build_scan_catalog(conn)
+    assert "products" in catalog and "offers" in catalog
+    print(
+        f"ean_map OK ({len(store.read())} entries), "
+        f"catalog OK ({len(catalog['products'])} products / {len(catalog['offers'])} offers)"
+    )
+
+
+def test_off_sample_eans() -> None:
+    gouda = lookup_ean("20011581")
+    assert gouda.get("ok"), gouda
+    assert "gouda" in (gouda.get("name") or "").lower() or "gouda" in (
+        gouda.get("query") or ""
+    ).lower(), gouda
+
+    salami = lookup_ean("4056489666448")
+    assert salami.get("ok"), salami
+    assert "salami" in (salami.get("name") or "").lower(), salami
+    print(f"OFF OK: {gouda['query']} · {salami['query']}")
+
+
 def main() -> int:
     test_normalize()
     test_matching_exact()
     test_leaflet_public_api()
     test_leaflet_sync_without_token()
+    test_ean_map_and_catalog()
+    test_off_sample_eans()
     print("All smoke tests passed.")
     return 0
 
