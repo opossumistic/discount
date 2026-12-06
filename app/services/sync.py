@@ -13,7 +13,7 @@ from app.services.matching import match_product_to_offers, prepare_offer_for_mat
 from app.services.normalize import normalize_art_id, normalize_name
 from app.services.art_id_store import ArtIdStore
 from app.services.offer_links import build_offer_url
-from app.services.receipts import parse_receipt_items, receipt_store
+from app.services.receipts import parse_receipt_items, parse_unit_price, receipt_store
 from app.services.savings import extract_savings
 from app.services.token_store import TokenStore
 
@@ -71,6 +71,7 @@ class SyncService:
 
             stats["ignored"] = self._apply_ignores(conn)
             stats["watched"] = self._apply_watches(conn)
+            stats["priced"] = self.refresh_prices_from_stored_receipts(conn)
             stats["matches"] = self._recompute_matches(conn)
             set_meta(conn, "last_sync", utc_now_iso())
             set_meta(conn, "last_sync_stats", dumps(stats))
@@ -109,6 +110,49 @@ class SyncService:
         for art_id in watched_ids:
             conn.execute("UPDATE products SET watched = 1 WHERE art_id = ?", (art_id,))
         return len(watched_ids)
+
+    def refresh_prices_from_stored_receipts(self, conn) -> int:
+        """Recompute last/min unit prices from stored receipt JSON (backfill + consistency)."""
+        import json
+
+        rows = conn.execute(
+            "SELECT date, raw_json FROM receipts ORDER BY date ASC"
+        ).fetchall()
+        prices: dict[str, dict[str, float | None]] = {}
+        for row in rows:
+            date = str(row["date"] or "")
+            try:
+                payload = json.loads(row["raw_json"])
+            except json.JSONDecodeError:
+                continue
+            for item in parse_receipt_items(payload):
+                art_id = str(item.get("art_id") or "")
+                if not art_id:
+                    continue
+                amount = parse_unit_price(item.get("unit_price"))
+                if amount is None:
+                    continue
+                entry = prices.setdefault(
+                    art_id, {"last_price": None, "min_price": None, "last_bought": ""}
+                )
+                if entry["min_price"] is None or amount < float(entry["min_price"]):
+                    entry["min_price"] = amount
+                if date >= str(entry["last_bought"]):
+                    entry["last_bought"] = date
+                    entry["last_price"] = amount
+
+        updated = 0
+        for art_id, entry in prices.items():
+            cur = conn.execute(
+                """
+                UPDATE products
+                SET last_price = ?, min_price = ?
+                WHERE art_id = ?
+                """,
+                (entry["last_price"], entry["min_price"], art_id),
+            )
+            updated += cur.rowcount
+        return updated
 
     def _cutoff(self) -> datetime:
         return datetime.now(timezone.utc) - timedelta(days=30 * self.settings.receipt_months)
@@ -163,6 +207,7 @@ class SyncService:
                 art_id = str(item["art_id"])
                 if not art_id:
                     continue
+                price = parse_unit_price(item.get("unit_price"))
                 agg = product_agg.setdefault(
                     art_id,
                     {
@@ -170,13 +215,20 @@ class SyncService:
                         "normalized_name": item["normalized_name"],
                         "last_bought": date.isoformat(),
                         "buy_count": 0,
+                        "last_price": price,
+                        "min_price": price,
                     },
                 )
                 agg["buy_count"] += 1
+                if price is not None:
+                    if agg["min_price"] is None or price < float(agg["min_price"]):
+                        agg["min_price"] = price
                 if date.isoformat() >= str(agg["last_bought"]):
                     agg["last_bought"] = date.isoformat()
                     agg["name"] = item["name"]
                     agg["normalized_name"] = item["normalized_name"]
+                    if price is not None:
+                        agg["last_price"] = price
 
         # Drop stale receipts outside window
         conn.execute("DELETE FROM receipts WHERE date < ?", (cutoff.isoformat(),))
@@ -191,14 +243,17 @@ class SyncService:
             conn.execute(
                 """
                 INSERT INTO products(
-                    art_id, name, normalized_name, last_bought, buy_count, ignored, watched
+                    art_id, name, normalized_name, last_bought, buy_count,
+                    ignored, watched, last_price, min_price
                 )
-                VALUES(?, ?, ?, ?, ?, ?, ?)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(art_id) DO UPDATE SET
                     name=excluded.name,
                     normalized_name=excluded.normalized_name,
                     last_bought=excluded.last_bought,
-                    buy_count=excluded.buy_count
+                    buy_count=excluded.buy_count,
+                    last_price=excluded.last_price,
+                    min_price=excluded.min_price
                 """,
                 (
                     art_id,
@@ -208,6 +263,8 @@ class SyncService:
                     agg["buy_count"],
                     ignored,
                     watched,
+                    agg.get("last_price"),
+                    agg.get("min_price"),
                 ),
             )
 

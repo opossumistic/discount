@@ -15,6 +15,22 @@ def parse_money(value: Any) -> str | None:
     return str(value)
 
 
+def parse_unit_price(value: Any) -> float | None:
+    """Parse Lidl unit prices like '1,99' / '1.99' into float euros."""
+    if value is None:
+        return None
+    text = str(value).strip().replace("€", "").replace(" ", "").replace(",", ".")
+    if not text:
+        return None
+    try:
+        amount = float(text)
+    except ValueError:
+        return None
+    if amount < 0:
+        return None
+    return amount
+
+
 def parse_receipt_items(receipt: dict[str, Any]) -> list[dict[str, Any]]:
     items_line = receipt.get("itemsLine")
     if isinstance(items_line, list):

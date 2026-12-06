@@ -22,6 +22,7 @@ def query_matches(
         SELECT
             m.score, m.band, m.reason,
             p.art_id, p.name AS product_name, p.last_bought, p.buy_count, p.watched,
+            p.last_price, p.min_price,
             o.id AS offer_id, o.source, o.external_id, o.title AS offer_title,
             o.description, o.brand, o.image, o.url, o.valid_from, o.valid_to,
             o.is_activated, o.section, o.campaign,

@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS products (
     last_bought TEXT,
     buy_count INTEGER NOT NULL DEFAULT 0,
     ignored INTEGER NOT NULL DEFAULT 0,
-    watched INTEGER NOT NULL DEFAULT 0
+    watched INTEGER NOT NULL DEFAULT 0,
+    last_price REAL,
+    min_price REAL
 );
 
 CREATE TABLE IF NOT EXISTS offers (
@@ -100,6 +102,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE products ADD COLUMN watched INTEGER NOT NULL DEFAULT 0"
         )
+    if "last_price" not in product_cols:
+        conn.execute("ALTER TABLE products ADD COLUMN last_price REAL")
+    if "min_price" not in product_cols:
+        conn.execute("ALTER TABLE products ADD COLUMN min_price REAL")
 
 
 @contextmanager

@@ -40,7 +40,11 @@
     {% for p in stats.top_products %}
     <li>
       <span class="rank-name">{{ p.name }}</span>
-      <span class="rank-meta">{{ p.buy_count }}× · zuletzt {{ p.last_bought[:10] if p.last_bought else "?" }}</span>
+      <span class="rank-meta">
+        {{ p.buy_count }}× · zuletzt {{ p.last_bought[:10] if p.last_bought else "?" }}
+        {% if p.last_price is not none %} · zuletzt {{ '%.2f'|format(p.last_price) }} €{% endif %}
+        {% if p.min_price is not none %} · min {{ '%.2f'|format(p.min_price) }} €{% endif %}
+      </span>
     </li>
     {% endfor %}
   </ol>

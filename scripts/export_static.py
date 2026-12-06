@@ -16,7 +16,10 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
 from app.queries import query_matches
+from app.services.art_id_store import ArtIdStore
 from app.services.purchase_stats import build_purchase_stats
+from app.services.sync import SyncService
+from app.services.token_store import TokenStore
 
 
 def main() -> int:
@@ -24,8 +27,15 @@ def main() -> int:
     init_db(settings.database_path)
     out_dir = ROOT / "site"
     out_dir.mkdir(parents=True, exist_ok=True)
+    sync = SyncService(
+        settings,
+        TokenStore(settings.token_file, bootstrap=settings.refresh_token),
+        ArtIdStore(settings.ignore_file),
+        ArtIdStore(settings.watch_file),
+    )
 
     with db_session(settings.database_path) as conn:
+        sync.refresh_prices_from_stored_receipts(conn)
         matches = query_matches(
             conn,
             source=None,

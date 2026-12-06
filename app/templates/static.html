@@ -105,7 +105,11 @@
                 {{ row.product_name }}
                 {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
               </h3>
-              <p class="muted">{{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }}</p>
+              <p class="muted">
+                {{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }}
+                {% if row.last_price is not none %} · letzter Preis {{ '%.2f'|format(row.last_price) }} €{% endif %}
+                {% if row.min_price is not none %} · günstigster {{ '%.2f'|format(row.min_price) }} €{% endif %}
+              </p>
             </div>
             <div>
               <p class="label">Angebot</p>

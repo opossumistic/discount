@@ -61,7 +61,7 @@ def build_purchase_stats(conn, *, top_n: int = 25) -> dict[str, Any]:
 
     top_products = conn.execute(
         """
-        SELECT art_id, name, buy_count, last_bought
+        SELECT art_id, name, buy_count, last_bought, last_price, min_price
         FROM products
         WHERE ignored = 0
         ORDER BY buy_count DESC, last_bought DESC, name ASC
