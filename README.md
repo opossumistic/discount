@@ -59,7 +59,7 @@ Coupon-Activate nur lokal / in der Lidl-App.
 | `SFTP_PORT` | **identisch** Jobboard (`22`) |
 | `SFTP_USERNAME` | **identisch** Jobboard |
 | `SFTP_PASSWORD` | **identisch** Jobboard |
-| `SFTP_REMOTE_PATH` | relativ **`public_html/discount`** (nicht `/usr/www/…`). Ordner muss existieren |
+| `SFTP_REMOTE_PATH` | **`public_html/discount`** (Login-Root `/`, Webroot darunter; Ordner existiert bereits) |
 | `LIDL_STORE_ID` | optional, Default `DE1266` |
 
 Workflow: `.github/workflows/deploy.yml` — täglich + bei Push auf `main` + manuell.

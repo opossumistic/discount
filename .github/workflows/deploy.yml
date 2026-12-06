@@ -91,21 +91,22 @@ jobs:
           RAW_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           set -euo pipefail
+          # Login cwd is account root (/); web apps live under public_html/ (next to jobhunt).
           DEFAULT="public_html/discount"
           REMOTE="${RAW_REMOTE_PATH:-$DEFAULT}"
           REMOTE="${REMOTE#/}"
           REMOTE="${REMOTE%/}"
           case "$REMOTE" in
-            usr/www/users/*/public_html/discount|usr/www/users/*/public_html/discount/*)
-              REMOTE="public_html/discount"
+            usr/www/users/*/public_html/discount)
+              REMOTE="$DEFAULT"
               ;;
             usr/www/users/*/public_html)
-              REMOTE="public_html/discount"
+              REMOTE="$DEFAULT"
               ;;
             usr/www/users/*)
               REMOTE="$DEFAULT"
               ;;
-            public_html|discount)
+            discount)
               REMOTE="$DEFAULT"
               ;;
           esac
