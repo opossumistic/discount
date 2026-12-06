@@ -23,6 +23,11 @@
   <div class="flash err">{{ error }}</div>
   {% endif %}
 
+  <nav class="site-nav">
+    <a href="/" {% if request and request.url.path == '/' %}aria-current="page"{% endif %}>Matches</a>
+    <a href="/stats" {% if request and request.url.path.startswith('/stats') %}aria-current="page"{% endif %}>Stats</a>
+  </nav>
+
   {% block content %}{% endblock %}
 </body>
 </html>

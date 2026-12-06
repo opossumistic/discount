@@ -16,6 +16,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
 from app.queries import query_matches
+from app.services.purchase_stats import build_purchase_stats
 
 
 def main() -> int:
@@ -32,6 +33,7 @@ def main() -> int:
             inactive_only=False,
             sort="frequency",
         )
+        stats = build_purchase_stats(conn)
         last_sync = get_meta(conn, "last_sync")
         store_id = get_meta(conn, "store_id", settings.store_id)
         product_count = conn.execute(
@@ -52,19 +54,36 @@ def main() -> int:
         loader=FileSystemLoader(str(ROOT / "app" / "templates")),
         autoescape=select_autoescape(["html", "xml"]),
     )
-    html = env.get_template("static.html").render(
+    common = {
+        "last_sync": last_sync,
+        "store_id": store_id,
+        "store_address": settings.store_address,
+    }
+    index_html = env.get_template("static.html").render(
         matches=matches,
         grouped=grouped,
-        last_sync=last_sync,
-        store_id=store_id,
-        store_address=settings.store_address,
         product_count=product_count,
         coupon_count=coupon_count,
         leaflet_count=leaflet_count,
+        **common,
     )
-    (out_dir / "index.html").write_text(html, encoding="utf-8")
+    stats_html = env.get_template("static_stats.html").render(stats=stats, **common)
+
+    (out_dir / "index.html").write_text(index_html, encoding="utf-8")
+    (out_dir / "stats.html").write_text(stats_html, encoding="utf-8")
     shutil.copy2(ROOT / "app" / "static" / "style.css", out_dir / "style.css")
-    print(f"Wrote {out_dir / 'index.html'} ({len(matches)} matches)")
+
+    hosting = ROOT / "hosting"
+    shutil.copy2(hosting / "ignore.php", out_dir / "ignore.php")
+    private = out_dir / "private"
+    private.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(hosting / "private" / ".htaccess", private / ".htaccess")
+    # Do not ship ignored_art_ids — live file on the host must survive deploys.
+
+    print(
+        f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
+        f"{out_dir / 'stats.html'}, ignore.php"
+    )
     return 0
 
 

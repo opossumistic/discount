@@ -1,5 +1,6 @@
 .env
-data/
+data/*
+!data/ignored_art_ids
 site/
 __pycache__/
 *.pyc

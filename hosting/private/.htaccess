@@ -1,0 +1,2 @@
+# Ignore list must not be downloadable; only PHP reads/writes it.
+Require all denied

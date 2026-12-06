@@ -54,44 +54,13 @@ jobs:
             exit 1
           fi
 
-      - name: Sync Lidl data
-        env:
-          LIDL_COUNTRY: DE
-          LIDL_LANGUAGE: de
-          LIDL_STORE_ID: DE1266
-          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
-          LIDL_TOKEN_FILE: data/refresh_token
-          LIDL_DATABASE_PATH: data/discount.db
-        run: |
-          if [ -n "${{ secrets.LIDL_STORE_ID }}" ]; then
-            export LIDL_STORE_ID="${{ secrets.LIDL_STORE_ID }}"
-          fi
-          python -m scripts.sync
-
-      - name: Save rotated refresh token
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: data/refresh_token
-          key: lidl-token-${{ github.run_id }}
-
-      - name: Export static site
-        env:
-          LIDL_STORE_ID: DE1266
-          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
-          LIDL_TOKEN_FILE: data/refresh_token
-          LIDL_DATABASE_PATH: data/discount.db
-        run: python -m scripts.export_static
-
-      # Same SFTP action as jobboard. Normalize remote path: Hetzner SFTP is chrooted,
-      # so /usr/www/users/... and leading "/" break realpath → relative under login home.
+      # Hetzner SFTP is chrooted — relative path under login home.
       - name: Normalize SFTP remote path
         id: sftp
         env:
           RAW_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           set -euo pipefail
-          # Login cwd is account root (/); web apps live under public_html/ (next to jobhunt).
           DEFAULT="public_html/discount"
           REMOTE="${RAW_REMOTE_PATH:-$DEFAULT}"
           REMOTE="${REMOTE#/}"
@@ -114,10 +83,72 @@ jobs:
             REMOTE="$DEFAULT"
           fi
           echo "path=${REMOTE}" >> "$GITHUB_OUTPUT"
-          echo "SFTP remote_path → ${REMOTE} (folder must already exist; sftp_only skips mkdir)"
+          echo "SFTP remote_path → ${REMOTE}"
 
-      # Jobboard sets rsyncArgs → action uploads filtered_upload/* into remote_path.
-      # Without that, `put -r ./site remote` becomes remote/site and realpath fails.
+      # Remote ignore list (written by ignore.php) is source of truth for CI sync.
+      - name: Fetch remote ignored products
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+          REMOTE_PATH: ${{ steps.sftp.outputs.path }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass
+          mkdir -p data
+          : > data/ignored_art_ids
+          printf '%s\n' \
+            "cd ${REMOTE_PATH}/private" \
+            "get ignored_art_ids data/ignored_art_ids" \
+            "bye" > /tmp/sftp-get-ignores.txt
+          set +e
+          sshpass -e sftp -oBatchMode=no -b /tmp/sftp-get-ignores.txt \
+            -P "${SFTP_PORT:-22}" \
+            -oStrictHostKeyChecking=no \
+            "${SFTP_USERNAME}@${SFTP_HOST}"
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "No remote ignore file yet (ok on first deploy)"
+            : > data/ignored_art_ids
+          fi
+          echo "Ignored art_ids: $(grep -cve '^[[:space:]]*$' data/ignored_art_ids || true)"
+
+      - name: Sync Lidl data
+        env:
+          LIDL_COUNTRY: DE
+          LIDL_LANGUAGE: de
+          LIDL_STORE_ID: DE1266
+          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
+          LIDL_TOKEN_FILE: data/refresh_token
+          LIDL_IGNORE_FILE: data/ignored_art_ids
+          LIDL_DATABASE_PATH: data/discount.db
+        run: |
+          if [ -n "${{ secrets.LIDL_STORE_ID }}" ]; then
+            export LIDL_STORE_ID="${{ secrets.LIDL_STORE_ID }}"
+          fi
+          python -m scripts.sync
+
+      - name: Save rotated refresh token
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: data/refresh_token
+          key: lidl-token-${{ github.run_id }}
+
+      - name: Export static site
+        env:
+          LIDL_STORE_ID: DE1266
+          LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
+          LIDL_TOKEN_FILE: data/refresh_token
+          LIDL_IGNORE_FILE: data/ignored_art_ids
+          LIDL_DATABASE_PATH: data/discount.db
+        run: python -m scripts.export_static
+
+      # Jobboard-style wlixcc + rsyncArgs so contents land in remote_path (not …/site).
+      # Exclude live ignore DB so deploys never wipe remote private/ignored_art_ids.
       - name: Deploy via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
@@ -129,5 +160,4 @@ jobs:
           local_path: ./site/
           remote_path: ${{ steps.sftp.outputs.path }}
           sftp_only: true
-          rsyncArgs: --exclude=.DS_Store
-
+          rsyncArgs: --exclude=.DS_Store --exclude=private/ignored_art_ids

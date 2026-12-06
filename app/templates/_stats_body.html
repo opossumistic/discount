@@ -1,0 +1,62 @@
+<section class="panel controls">
+  <div class="stats stats-kpi">
+    <div><span class="n">{{ '%.0f'|format(stats.total_spend) }} €</span> Ausgaben</div>
+    <div><span class="n">{{ stats.receipt_count }}</span> Belege</div>
+    <div><span class="n">{{ '%.2f'|format(stats.avg_basket) }} €</span> Ø Warenkorb</div>
+    <div><span class="n">{{ stats.product_count }}</span> Produkte</div>
+  </div>
+  <div class="meta">
+    <p>Fenster: <strong>{{ stats.first_date[:10] if stats.first_date else "?" }}</strong> – <strong>{{ stats.last_date[:10] if stats.last_date else "?" }}</strong></p>
+    <p>Letzter Sync: <strong>{{ last_sync or "unbekannt" }}</strong></p>
+    <p>Positionen (Summe buy_count): <strong>{{ stats.line_buys }}</strong></p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Ausgaben je Monat</h2>
+  {% if not stats.monthly %}
+  <p class="muted">Keine Belege synchronisiert.</p>
+  {% else %}
+  <div class="month-bars">
+    {% for row in stats.monthly %}
+    <div class="month-row">
+      <span class="month-label">{{ row.month }}</span>
+      <div class="month-track" aria-hidden="true">
+        <div class="month-fill" style="width: {{ ((row.spend / stats.max_month_spend * 100) if stats.max_month_spend else 0)|round(1) }}%"></div>
+      </div>
+      <span class="month-meta">{{ '%.2f'|format(row.spend) }} € · {{ row.receipts }} Belege</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Top-Produkte</h2>
+  {% if not stats.top_products %}
+  <p class="muted">Keine Produkte.</p>
+  {% else %}
+  <ol class="rank-list">
+    {% for p in stats.top_products %}
+    <li>
+      <span class="rank-name">{{ p.name }}</span>
+      <span class="rank-meta">{{ p.buy_count }}× · zuletzt {{ p.last_bought[:10] if p.last_bought else "?" }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</section>
+
+{% if stats.stores %}
+<section class="panel">
+  <h2>Filialen</h2>
+  <ol class="rank-list">
+    {% for s in stats.stores %}
+    <li>
+      <span class="rank-name">{{ s.store }}</span>
+      <span class="rank-meta">{{ '%.2f'|format(s.spend) }} € · {{ s.receipts }} Belege</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}

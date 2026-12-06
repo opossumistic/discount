@@ -288,6 +288,101 @@ a.offer-link:hover {
   color: var(--muted);
 }
 
+.site-nav {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.95rem;
+}
+
+.site-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  padding: 0.15rem 0.1rem;
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.month-bars {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+.month-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.month-label {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.month-track {
+  height: 0.65rem;
+  background: #efe8da;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.month-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  min-width: 2px;
+}
+
+.month-meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rank-list {
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rank;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+.rank-list li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+  counter-increment: rank;
+}
+
+.rank-list li::before {
+  content: counter(rank);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.rank-name {
+  font-weight: 600;
+}
+
+.rank-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .match { grid-template-columns: 1fr; }
@@ -295,4 +390,7 @@ a.offer-link:hover {
   .top { flex-direction: column; align-items: start; }
   .store { text-align: left; }
   .thumb { width: 72px; height: 72px; }
+  .month-row { grid-template-columns: 1fr; gap: 0.25rem; }
+  .rank-list li { grid-template-columns: 1.5rem 1fr; }
+  .rank-meta { grid-column: 2; text-align: left; }
 }

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Einkaufs-Stats · Lidl Discount</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Lidl Plus · Filiale · Static</p>
+      <h1>Einkaufs-Stats</h1>
+    </div>
+    <p class="store">{{ store_address }}<br><code>{{ store_id }}</code></p>
+  </header>
+
+  <nav class="site-nav">
+    <a href="./">Matches</a>
+    <a href="stats.html" aria-current="page">Stats</a>
+  </nav>
+
+  {% include "_stats_body.html" %}
+</body>
+</html>

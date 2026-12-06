@@ -12,6 +12,8 @@ from fastapi.templating import Jinja2Templates
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
 from app.queries import SORT_ORDERS, query_matches
+from app.services.ignore_store import IgnoreStore
+from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
 
@@ -21,7 +23,8 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 init_db(settings.database_path)
 token_store = TokenStore(settings.token_file, bootstrap=settings.refresh_token)
-sync_service = SyncService(settings, token_store)
+ignore_store = IgnoreStore(settings.ignore_file)
+sync_service = SyncService(settings, token_store, ignore_store)
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -93,6 +96,24 @@ def dashboard(
     )
 
 
+@app.get("/stats", response_class=HTMLResponse)
+def purchase_stats(request: Request) -> HTMLResponse:
+    with db_session(settings.database_path) as conn:
+        stats = build_purchase_stats(conn)
+        last_sync = get_meta(conn, "last_sync")
+        store_id = get_meta(conn, "store_id", settings.store_id)
+    return templates.TemplateResponse(
+        request,
+        "stats.html",
+        {
+            "stats": stats,
+            "last_sync": last_sync,
+            "store_id": store_id,
+            "store_address": settings.store_address,
+        },
+    )
+
+
 @app.post("/sync")
 def sync(
     store_id: str = Form(default=""),
@@ -120,9 +141,10 @@ def sync(
 @app.post("/rematch")
 def rematch() -> RedirectResponse:
     with db_session(settings.database_path) as conn:
+        ignored = sync_service._apply_ignores(conn)
         n = sync_service._recompute_matches(conn)
     return RedirectResponse(
-        url=f"/?message={_q(f'Matching neu berechnet: {n} Treffer')}",
+        url=f"/?message={_q(f'Matching neu: {n} Treffer ({ignored} ignores)')}",
         status_code=303,
     )
 
@@ -149,8 +171,7 @@ def activate(offer_id: int) -> RedirectResponse:
 @app.post("/ignore/{art_id}")
 def ignore_product(art_id: str) -> RedirectResponse:
     with db_session(settings.database_path) as conn:
-        conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
-        conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
+        sync_service.ignore_product(conn, art_id)
     return RedirectResponse(url=f"/?message={_q('Produkt ausgeblendet')}", status_code=303)
 
 
