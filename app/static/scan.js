@@ -3,7 +3,7 @@
   "use strict";
 
   var cfg = window.SCAN_CONFIG || {};
-  var catalogUrl = cfg.catalogUrl || "data/catalog.json";
+  var catalogUrl = cfg.catalogUrl || "catalog.json";
   var eanMapUrl = cfg.eanMapUrl || "ean.php";
   var offUrl = cfg.offUrl || null; // optional FastAPI proxy; else call OFF directly
 

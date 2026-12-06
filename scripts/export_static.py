@@ -120,9 +120,8 @@ def main() -> int:
     shutil.copy2(ROOT / "app" / "static" / "favicon.svg", out_dir / "favicon.svg")
     shutil.copy2(ROOT / "app" / "static" / "scan.js", out_dir / "scan.js")
 
-    data_dir = out_dir / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / "catalog.json").write_text(
+    # Site root — avoid nested site/data/ (SFTP/hosting often 404s that path).
+    (out_dir / "catalog.json").write_text(
         json.dumps(catalog, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
