@@ -17,7 +17,7 @@ import json
 
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
-from app.queries import query_coupons, query_matches
+from app.queries import query_matches
 from app.services.art_id_store import ArtIdStore
 from app.services.offer_links import coupon_app_url
 from app.services.purchase_stats import build_purchase_stats
@@ -65,14 +65,15 @@ def main() -> int:
             inactive_only=False,
             sort="frequency",
         )
-        coupons = query_coupons(conn)
         stats = build_purchase_stats(conn)
         last_sync = get_meta(conn, "last_sync")
         store_id = get_meta(conn, "store_id", settings.store_id)
         product_count = conn.execute(
             "SELECT COUNT(*) AS c FROM products WHERE ignored = 0"
         ).fetchone()["c"]
-        coupon_count = len(coupons)
+        coupon_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
+        ).fetchone()["c"]
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
@@ -93,7 +94,6 @@ def main() -> int:
     }
     index_html = env.get_template("static.html").render(
         matches=matches,
-        coupons=coupons,
         grouped=grouped,
         product_count=product_count,
         coupon_count=coupon_count,
@@ -116,8 +116,7 @@ def main() -> int:
     # Do not ship ignore/watch lists — live files on the host must survive deploys.
 
     print(
-        f"Wrote {out_dir / 'index.html'} "
-        f"({len(matches)} matches, {len(coupons)} coupons), "
+        f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
         f"{out_dir / 'stats.html'}, ignore.php, watch.php"
     )
     return 0

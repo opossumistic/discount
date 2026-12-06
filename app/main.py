@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
-from app.queries import SORT_ORDERS, query_coupons, query_matches
+from app.queries import SORT_ORDERS, query_matches
 from app.services.art_id_store import ArtIdStore
 from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
@@ -56,14 +56,15 @@ def dashboard(
             inactive_only=inactive_only,
             sort=sort,
         )
-        coupons = query_coupons(conn)
         last_sync = get_meta(conn, "last_sync")
         store_id = get_meta(conn, "store_id", settings.store_id)
         product_count = conn.execute(
             "SELECT COUNT(*) AS c FROM products WHERE ignored = 0"
         ).fetchone()["c"]
         offer_count = conn.execute("SELECT COUNT(*) AS c FROM offers").fetchone()["c"]
-        coupon_count = len(coupons)
+        coupon_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
+        ).fetchone()["c"]
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
@@ -79,7 +80,6 @@ def dashboard(
         "index.html",
         {
             "matches": matches,
-            "coupons": coupons,
             "grouped": grouped,
             "last_sync": last_sync,
             "store_id": store_id,

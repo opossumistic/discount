@@ -183,61 +183,6 @@ button.ghost {
   margin-top: 0.85rem;
 }
 
-.coupon-list {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 0.85rem;
-}
-
-.coupon-card {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.75rem;
-  align-items: start;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-}
-
-.coupon-card.is-activated {
-  border-color: var(--ok);
-  background: #f3faf5;
-}
-
-.coupon-meta {
-  margin: 0.25rem 0 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.65rem;
-  align-items: center;
-}
-
-.coupon-actions {
-  margin: 0.55rem 0 0;
-}
-
-a.btn-app {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
-  font-size: 0.85rem;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-a.btn-app:hover {
-  filter: brightness(1.05);
-}
-
 .match {
   display: grid;
   grid-template-columns: auto 1fr;
