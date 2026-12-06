@@ -5,11 +5,11 @@
     <div><span class="n">{{ stats.avg_basket|de_money }} €</span> Ø Warenkorb</div>
     <div><span class="n">{{ stats.product_count }}</span> Produkte</div>
   </div>
-  <div class="meta">
-    <p>Fenster: <strong>{{ stats.first_date|de_date }}</strong> – <strong>{{ stats.last_date|de_date }}</strong></p>
-    <p>Letzter Sync: <strong>{{ last_sync|de_datetime if last_sync else "unbekannt" }}</strong></p>
-    <p>Positionen (Summe buy_count): <strong>{{ stats.line_buys }}</strong></p>
-  </div>
+  <p class="sync-stamp">
+    {{ stats.first_date|de_date }}–{{ stats.last_date|de_date }}
+    · {{ stats.line_buys }} Positionen
+    · Sync {{ last_sync|de_datetime if last_sync else "?" }}
+  </p>
 </section>
 
 <section class="panel">

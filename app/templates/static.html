@@ -28,9 +28,7 @@
       <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
       <div><span class="n" id="visible-match-count">{{ matches|length }}</span> Angebote</div>
     </div>
-    <div class="meta">
-      <p>Letzter Sync: <strong>{{ last_sync|de_datetime if last_sync else "unbekannt" }}</strong></p>
-    </div>
+    <p class="sync-stamp">Sync {{ last_sync|de_datetime if last_sync else "?" }}</p>
     {% if matches %}
     <form class="filters" id="match-filters">
       <label>

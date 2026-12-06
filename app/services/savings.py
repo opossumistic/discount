@@ -7,22 +7,29 @@ from typing import Any
 _PCT_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
 
 
-def extract_savings(raw: dict[str, Any]) -> tuple[float | None, float | None]:
-    """Return (absolute € savings, percent). Missing values stay None."""
+def extract_price_info(raw: dict[str, Any]) -> dict[str, float | None]:
+    """Offer/list prices + derived savings from Lidl offer payloads."""
+    offer_price: float | None = None
+    list_price: float | None = None
     amount: float | None = None
     pct: float | None = None
 
     price_box = raw.get("priceBox") or {}
-    amount, pct = _from_pair(
-        price_box.get("largePartNumeric"),
-        price_box.get("smallPartNumeric"),
-    )
+    offer_price = _as_float(price_box.get("largePartNumeric"))
+    list_price = _as_float(price_box.get("smallPartNumeric"))
+    amount, pct = _from_pair(offer_price, list_price)
     if pct is None:
         pct = _from_message(price_box.get("discountMessage"))
+    if pct is None and isinstance(price_box.get("largePartString"), str):
+        pct = _from_message(price_box.get("largePartString"))
 
     main = raw.get("mainPrice") or {}
+    if offer_price is None:
+        offer_price = _as_float(main.get("price"))
+    if list_price is None:
+        list_price = _as_float(main.get("oldPrice"))
     if amount is None or pct is None:
-        a2, p2 = _from_pair(main.get("price"), main.get("oldPrice"))
+        a2, p2 = _from_pair(offer_price, list_price)
         amount = amount if amount is not None else a2
         pct = pct if pct is not None else p2
     if pct is None:
@@ -38,7 +45,27 @@ def extract_savings(raw: dict[str, Any]) -> tuple[float | None, float | None]:
             )
         )
 
-    return amount, pct
+    return {
+        "offer_price": offer_price,
+        "list_price": list_price,
+        "savings_amount": amount,
+        "savings_pct": pct,
+    }
+
+
+def extract_savings(raw: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Return (absolute € savings, percent). Missing values stay None."""
+    info = extract_price_info(raw)
+    return info["savings_amount"], info["savings_pct"]
+
+
+def _as_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _from_pair(new: Any, old: Any) -> tuple[float | None, float | None]:

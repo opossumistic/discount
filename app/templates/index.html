@@ -8,6 +8,10 @@
     <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
     <div><span class="n">{{ matches|length }}</span> Angebote</div>
   </div>
+  <p class="sync-stamp">
+    Sync {{ last_sync|de_datetime if last_sync else "?" }}
+    · Token {% if has_token %}ok{% else %}<span class="warn">fehlt</span>{% endif %}
+  </p>
 
   <form class="sync" method="post" action="/sync">
     <label>
@@ -19,11 +23,6 @@
   <form class="sync" method="post" action="/rematch">
     <button type="submit" class="ghost">Nur Matching neu</button>
   </form>
-
-  <div class="meta">
-    <p>Letzter Sync: <strong>{{ last_sync|de_datetime if last_sync else "noch nie" }}</strong></p>
-    <p>Refresh-Token: <strong>{% if has_token %}vorhanden{% else %}fehlt — Coupons/Belege brauchen Auth{% endif %}</strong></p>
-  </div>
 
   <form class="filters" method="get" action="/">
     <label>

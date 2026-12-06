@@ -14,7 +14,7 @@ from app.services.normalize import normalize_art_id, normalize_name
 from app.services.art_id_store import ArtIdStore
 from app.services.offer_links import build_offer_url
 from app.services.receipts import parse_receipt_items, parse_unit_price, receipt_store
-from app.services.savings import extract_savings
+from app.services.savings import extract_price_info
 from app.services.token_store import TokenStore
 
 logger = logging.getLogger(__name__)
@@ -328,15 +328,15 @@ class SyncService:
                 or (validity.get("end") if isinstance(validity, dict) else None)
             )
             url = build_offer_url(source="coupon", title=str(title), raw=coupon)
-            savings_amount, savings_pct = extract_savings(coupon)
+            prices = extract_price_info(coupon)
             conn.execute(
                 """
                 INSERT INTO offers(
                     source, external_id, title, description, brand, image, url,
-                    savings_amount, savings_pct,
+                    offer_price, list_price, savings_amount, savings_pct,
                     valid_from, valid_to, is_activated, section, campaign,
                     store_scope, product_ids_json, raw_json
-                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     "coupon",
@@ -346,8 +346,10 @@ class SyncService:
                     coupon.get("brand"),
                     coupon.get("image"),
                     url,
-                    savings_amount,
-                    savings_pct,
+                    prices["offer_price"],
+                    prices["list_price"],
+                    prices["savings_amount"],
+                    prices["savings_pct"],
                     str(valid_from) if valid_from else None,
                     str(valid_to) if valid_to else None,
                     1 if coupon.get("isActivated") else 0,
@@ -401,21 +403,23 @@ class SyncService:
         product_ids = [normalize_art_id(x) for x in (offer.get("productIds") or [])]
         product_ids = [x for x in product_ids if x]
         url = build_offer_url(source="leaflet", title=title, raw=offer)
-        savings_amount, savings_pct = extract_savings(offer)
+        prices = extract_price_info(offer)
         conn.execute(
             """
             INSERT INTO offers(
                 source, external_id, title, description, brand, image, url,
-                savings_amount, savings_pct,
+                offer_price, list_price, savings_amount, savings_pct,
                 valid_from, valid_to, is_activated, section, campaign,
                 store_scope, product_ids_json, raw_json
-            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
             ON CONFLICT(source, external_id) DO UPDATE SET
                 title=excluded.title,
                 description=excluded.description,
                 brand=excluded.brand,
                 image=excluded.image,
                 url=excluded.url,
+                offer_price=excluded.offer_price,
+                list_price=excluded.list_price,
                 savings_amount=excluded.savings_amount,
                 savings_pct=excluded.savings_pct,
                 valid_from=excluded.valid_from,
@@ -433,8 +437,10 @@ class SyncService:
                 offer.get("brand"),
                 offer.get("imageUrl"),
                 url,
-                savings_amount,
-                savings_pct,
+                prices["offer_price"],
+                prices["list_price"],
+                prices["savings_amount"],
+                prices["savings_pct"],
                 offer.get("startValidityDate"),
                 offer.get("endValidityDate"),
                 offer.get("_section") or offer.get("category"),
@@ -471,21 +477,23 @@ class SyncService:
         ]
         product_ids = [x for x in product_ids if x]
         url = build_offer_url(source="leaflet", title=title, raw=product)
-        savings_amount, savings_pct = extract_savings(product)
+        prices = extract_price_info(product)
         conn.execute(
             """
             INSERT INTO offers(
                 source, external_id, title, description, brand, image, url,
-                savings_amount, savings_pct,
+                offer_price, list_price, savings_amount, savings_pct,
                 valid_from, valid_to, is_activated, section, campaign,
                 store_scope, product_ids_json, raw_json
-            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, ?, ?, ?, ?)
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?, ?, ?, ?, ?)
             ON CONFLICT(source, external_id) DO UPDATE SET
                 title=excluded.title,
                 description=excluded.description,
                 brand=excluded.brand,
                 image=excluded.image,
                 url=excluded.url,
+                offer_price=excluded.offer_price,
+                list_price=excluded.list_price,
                 savings_amount=excluded.savings_amount,
                 savings_pct=excluded.savings_pct,
                 section=excluded.section,
@@ -501,8 +509,10 @@ class SyncService:
                 product.get("brand"),
                 product.get("imageUrl"),
                 url,
-                savings_amount,
-                savings_pct,
+                prices["offer_price"],
+                prices["list_price"],
+                prices["savings_amount"],
+                prices["savings_pct"],
                 product.get("_section"),
                 product.get("_campaign"),
                 store_id,

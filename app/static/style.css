@@ -147,6 +147,19 @@ button.ghost {
   font-size: 0.9rem;
 }
 
+.sync-stamp {
+  margin: -0.45rem 0 0;
+  color: var(--muted);
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+}
+
+.sync-stamp .warn {
+  color: var(--err);
+  font-weight: 600;
+}
+
 .flash {
   padding: 0.8rem 1rem;
   border-radius: 12px;
@@ -353,6 +366,29 @@ section.match-section .match.is-ignored {
 
 .brand {
   color: var(--accent);
+}
+
+.price-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.offer-price {
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-price {
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration-thickness: 1px;
 }
 
 .savings {

@@ -79,10 +79,16 @@
       {% else %}
       {% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}
       {% endif %}
-      {% if row.savings_amount is not none or row.savings_pct is not none %}
-      <span class="savings">
-        {% if row.savings_amount is not none %}−{{ row.savings_amount|de_money }} €{% endif %}
-        {% if row.savings_pct is not none %}<span class="pct">−{{ '%.0f'|format(row.savings_pct) }}%</span>{% endif %}
+      {% if row.offer_price is not none or row.list_price is not none or row.savings_amount is not none or row.savings_pct is not none %}
+      <span class="price-line">
+        {% if row.offer_price is not none %}<span class="offer-price">{{ row.offer_price|de_money }} €</span>{% endif %}
+        {% if row.list_price is not none %}<s class="list-price">{{ row.list_price|de_money }} €</s>{% endif %}
+        {% if row.savings_amount is not none or row.savings_pct is not none %}
+        <span class="savings">
+          {% if row.savings_amount is not none %}−{{ row.savings_amount|de_money }} €{% endif %}
+          {% if row.savings_pct is not none %}<span class="pct">−{{ '%.0f'|format(row.savings_pct) }}%</span>{% endif %}
+        </span>
+        {% endif %}
       </span>
       {% endif %}
       {% if row.source == 'coupon' and row.is_activated %}

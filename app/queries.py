@@ -26,7 +26,7 @@ def query_matches(
             o.id AS offer_id, o.source, o.external_id, o.title AS offer_title,
             o.description, o.brand, o.image, o.url, o.valid_from, o.valid_to,
             o.is_activated, o.section, o.campaign,
-            o.savings_amount, o.savings_pct
+            o.offer_price, o.list_price, o.savings_amount, o.savings_pct
         FROM matches m
         JOIN products p ON p.art_id = m.product_art_id
         JOIN offers o ON o.id = m.offer_id

@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS offers (
     brand TEXT,
     image TEXT,
     url TEXT,
+    offer_price REAL,
+    list_price REAL,
     savings_amount REAL,
     savings_pct REAL,
     valid_from TEXT,
@@ -96,6 +98,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE offers ADD COLUMN savings_amount REAL")
     if "savings_pct" not in offer_cols:
         conn.execute("ALTER TABLE offers ADD COLUMN savings_pct REAL")
+    if "offer_price" not in offer_cols:
+        conn.execute("ALTER TABLE offers ADD COLUMN offer_price REAL")
+    if "list_price" not in offer_cols:
+        conn.execute("ALTER TABLE offers ADD COLUMN list_price REAL")
+    _backfill_offer_prices(conn)
 
     product_cols = {row[1] for row in conn.execute("PRAGMA table_info(products)")}
     if "watched" not in product_cols:
@@ -106,6 +113,51 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE products ADD COLUMN last_price REAL")
     if "min_price" not in product_cols:
         conn.execute("ALTER TABLE products ADD COLUMN min_price REAL")
+
+
+def _backfill_offer_prices(conn: sqlite3.Connection) -> None:
+    """Fill offer/list prices from stored raw_json without a full Lidl sync."""
+    from app.services.savings import extract_price_info
+
+    rows = conn.execute(
+        """
+        SELECT id, raw_json, offer_price, list_price, savings_amount, savings_pct
+        FROM offers
+        WHERE offer_price IS NULL OR list_price IS NULL
+           OR savings_amount IS NULL OR savings_pct IS NULL
+        """
+    ).fetchall()
+    for row in rows:
+        try:
+            raw = json.loads(row["raw_json"])
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+        info = extract_price_info(raw)
+        offer_price = row["offer_price"] if row["offer_price"] is not None else info["offer_price"]
+        list_price = row["list_price"] if row["list_price"] is not None else info["list_price"]
+        savings_amount = (
+            row["savings_amount"] if row["savings_amount"] is not None else info["savings_amount"]
+        )
+        savings_pct = (
+            row["savings_pct"] if row["savings_pct"] is not None else info["savings_pct"]
+        )
+        if (
+            offer_price == row["offer_price"]
+            and list_price == row["list_price"]
+            and savings_amount == row["savings_amount"]
+            and savings_pct == row["savings_pct"]
+        ):
+            continue
+        conn.execute(
+            """
+            UPDATE offers
+            SET offer_price = ?, list_price = ?, savings_amount = ?, savings_pct = ?
+            WHERE id = ?
+            """,
+            (offer_price, list_price, savings_amount, savings_pct, row["id"]),
+        )
 
 
 @contextmanager
