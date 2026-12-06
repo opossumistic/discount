@@ -24,7 +24,7 @@
   <section class="panel controls">
     <div class="stats">
       <div><span class="n">{{ product_count }}</span> Produkte</div>
-      <div><span class="n">{{ coupon_count }}</span> Coupons</div>
+      <div><span class="n">{{ coupon_match_count }}{% if coupon_count %} <span class="n-sub">({{ coupon_count }})</span>{% endif %}</span> Coupons</div>
       <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
       <div><span class="n" id="visible-match-count">{{ matches|length }}</span> Angebote</div>
     </div>

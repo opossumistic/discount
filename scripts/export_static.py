@@ -74,6 +74,13 @@ def main() -> int:
         coupon_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
         ).fetchone()["c"]
+        coupon_match_count = conn.execute(
+            """
+            SELECT COUNT(*) AS c FROM matches m
+            JOIN offers o ON o.id = m.offer_id
+            WHERE o.source = 'coupon'
+            """
+        ).fetchone()["c"]
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
@@ -97,6 +104,7 @@ def main() -> int:
         grouped=grouped,
         product_count=product_count,
         coupon_count=coupon_count,
+        coupon_match_count=coupon_match_count,
         leaflet_count=leaflet_count,
         **common,
     )

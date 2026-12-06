@@ -90,6 +90,12 @@ h1, h2, h3 {
   color: var(--accent);
 }
 
+.stats .n-sub {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .sync, .filters {
   display: flex;
   flex-wrap: wrap;

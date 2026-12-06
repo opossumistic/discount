@@ -65,6 +65,13 @@ def dashboard(
         coupon_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
         ).fetchone()["c"]
+        coupon_match_count = conn.execute(
+            """
+            SELECT COUNT(*) AS c FROM matches m
+            JOIN offers o ON o.id = m.offer_id
+            WHERE o.source = 'coupon'
+            """
+        ).fetchone()["c"]
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
@@ -87,6 +94,7 @@ def dashboard(
             "product_count": product_count,
             "offer_count": offer_count,
             "coupon_count": coupon_count,
+            "coupon_match_count": coupon_match_count,
             "leaflet_count": leaflet_count,
             "has_token": has_token,
             "source": source or "",
