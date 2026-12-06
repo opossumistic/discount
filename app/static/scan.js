@@ -45,6 +45,12 @@
     return n.toFixed(2).replace(".", ",") + " €";
   }
 
+  // OFF/Lidl noise that rarely appears on receipt lines.
+  var QUERY_STOP = {
+    milbona: 1, dulano: 1, kaese: 1, kase: 1, cheese: 1,
+    jung: 1, classic: 1,
+  };
+
   function tokenize(text) {
     return String(text || "")
       .toLowerCase()
@@ -70,30 +76,46 @@
     Object.keys(sa).forEach(function (t) { if (sb[t]) inter += 1; });
     var union = Object.keys(sa).length + Object.keys(sb).length - inter;
     if (!union) return 0;
-    // Blend Jaccard with coverage of query tokens.
     var cov = inter / Object.keys(sa).length;
     return Math.round(100 * (0.45 * (inter / union) + 0.55 * cov));
+  }
+
+  function coreQuery(text) {
+    return tokenize(text)
+      .filter(function (t) { return !QUERY_STOP[t]; })
+      .join(" ");
   }
 
   function findProduct(artId) {
     return state.catalog.products.find(function (p) { return p.art_id === artId; }) || null;
   }
 
-  function rankProducts(query) {
-    var q = String(query || "").trim();
-    if (!q) return [];
+  /** Always top-3 history hits with score > 0 (no hard threshold). */
+  function rankProducts(off) {
+    var queries = [];
+    var full = String((off && (off.query || off.name)) || "").trim();
+    var nameOnly = String((off && off.name) || "").trim();
+    var core = coreQuery(full);
+    if (full) queries.push(full);
+    if (nameOnly && nameOnly !== full) queries.push(nameOnly);
+    if (core && core !== full && core !== nameOnly) queries.push(core);
+    if (!queries.length) return [];
+
     return state.catalog.products
       .map(function (p) {
         var hay = (p.normalized_name || p.name || "") + " " + (p.name || "");
-        var score = tokenSetRatio(q, hay);
+        var score = 0;
+        queries.forEach(function (q) {
+          score = Math.max(score, tokenSetRatio(q, hay));
+        });
         return { product: p, score: score };
       })
-      .filter(function (x) { return x.score >= 55; })
+      .filter(function (x) { return x.score > 0; })
       .sort(function (a, b) {
         if (b.score !== a.score) return b.score - a.score;
         return (b.product.buy_count || 0) - (a.product.buy_count || 0);
       })
-      .slice(0, 6);
+      .slice(0, 3);
   }
 
   function offersForProduct(product) {
@@ -109,11 +131,18 @@
       }
       var title = ((o.brand || "") + " " + (o.title || "")).trim();
       var score = tokenSetRatio(name, title);
-      if (score >= 72) {
+      if (score >= 55) {
         fuzzy.push({ offer: o, score: score, kind: "fuzzy" });
       }
     });
-    exact.sort(function (a, b) { return (a.offer.offer_price || 99) - (b.offer.offer_price || 99); });
+    exact.sort(function (a, b) {
+      var pa = a.offer.offer_price;
+      var pb = b.offer.offer_price;
+      if (pa == null && pb == null) return 0;
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return pa - pb;
+    });
     fuzzy.sort(function (a, b) { return b.score - a.score; });
     return exact.concat(fuzzy).slice(0, 8);
   }
@@ -127,13 +156,19 @@
       if (primaryKeys[key]) return;
       var title = ((o.brand || "") + " " + (o.title || "")).trim();
       var score = tokenSetRatio(name, title);
-      if (score < 72) return;
-      if (o.offer_price == null) return;
-      if (last != null && Number(o.offer_price) >= Number(last)) return;
+      if (score < 55) return;
+      if (o.offer_price != null) {
+        if (last != null && Number(o.offer_price) >= Number(last)) return;
+      }
       out.push({ offer: o, score: score, kind: "fuzzy" });
     });
     out.sort(function (a, b) {
-      return Number(a.offer.offer_price) - Number(b.offer.offer_price);
+      var pa = a.offer.offer_price;
+      var pb = b.offer.offer_price;
+      if (pa == null && pb == null) return b.score - a.score;
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return Number(pa) - Number(pb);
     });
     return out.slice(0, 5);
   }
@@ -166,7 +201,8 @@
       list +
       "</p>" +
       "<p class=\"sync-stamp\">" + escapeHtml(o.source) +
-      (o.offer_price != null && item.score ? " · Score " + item.score : "") +
+      (item.score ? " · Score " + item.score : "") +
+      (!price ? " · Preis in App" : "") +
       "</p></div></article>"
     );
   }
@@ -322,25 +358,15 @@
           state.locked = false;
           return;
         }
-        var candidates = rankProducts(off.query || off.name);
+        var candidates = rankProducts(off);
         if (!candidates.length) {
           setStatus("Kein passendes Produkt in deiner Historie für „" + (off.query || "") + "“.", true);
           state.locked = false;
           return;
         }
-        // Auto-accept clear winner
-        if (
-          candidates.length === 1 ||
-          (candidates[0].score >= 90 && candidates[0].score - (candidates[1] ? candidates[1].score : 0) >= 12)
-        ) {
-          var best = candidates[0].product;
-          return persistEan(ean, best.art_id).then(function () {
-            showProductResult(best, { ean: ean, offQuery: off.query });
-            setStatus("Zuordnung: " + best.name, false);
-          });
-        }
+        // Always Top-3 Confirm — learn mapping explicitly (OFF names ≠ receipt names).
         showConfirm(ean, off, candidates);
-        setStatus("Bitte Produkt bestätigen.", false);
+        setStatus("Bitte Produkt bestätigen (Top " + candidates.length + ").", false);
       })
       .catch(function (err) {
         setStatus("Lookup fehlgeschlagen: " + (err && err.message ? err.message : err), true);
@@ -353,17 +379,29 @@
       setStatus("Scanner-Bibliothek nicht geladen — EAN unten eintippen.", true);
       return;
     }
+    // Retail: EAN/UPC + Code128/39/ITF (Import/Non-Food oft nicht EAN).
     var formats = [
       Html5QrcodeSupportedFormats.EAN_13,
       Html5QrcodeSupportedFormats.EAN_8,
       Html5QrcodeSupportedFormats.UPC_A,
       Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.ITF,
     ];
     state.scanner = new Html5Qrcode("reader", { formatsToSupport: formats, verbose: false });
     state.scanner
       .start(
         { facingMode: "environment" },
-        { fps: 8, qrbox: { width: 280, height: 160 } },
+        {
+          fps: 10,
+          // Wide strip: EAN-13 is horizontal; tiny height is OK, width matters.
+          qrbox: function (viewW, viewH) {
+            var w = Math.min(viewW, Math.floor(viewW * 0.92));
+            var h = Math.min(110, Math.floor(viewH * 0.55));
+            return { width: Math.max(200, w), height: Math.max(72, h) };
+          },
+        },
         function (decoded) { handleEan(decoded); },
         function () {}
       )

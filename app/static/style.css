@@ -494,15 +494,23 @@ a.offer-link:hover {
 
 .scan-reader {
   width: 100%;
-  max-width: 28rem;
+  max-width: 22rem;
+  max-height: 9.5rem;
   margin: 0.75rem auto 0;
   overflow: hidden;
   border-radius: 12px;
   background: #111;
 }
 
-.scan-reader video {
+.scan-reader video,
+.scan-reader canvas {
   width: 100% !important;
+  max-height: 9.5rem !important;
+  object-fit: cover !important;
+}
+
+#reader {
+  min-height: 0 !important;
 }
 
 .manual-ean {
