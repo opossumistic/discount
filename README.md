@@ -55,11 +55,11 @@ Coupon-Activate nur lokal / in der Lidl-App.
 | Secret | Inhalt |
 |---|---|
 | `LIDL_REFRESH_TOKEN` | Inhalt von `data/refresh_token` (Seed; Rotation via Actions-Cache) |
-| `SFTP_HOST` | wie Jobboard |
-| `SFTP_PORT` | `22` |
-| `SFTP_USERNAME` | FTP/SFTP-User |
-| `SFTP_PASSWORD` | Passwort |
-| `SFTP_REMOTE_PATH` | Relativer Ordnername im SFTP-Login, **`discount`** (nicht `/usr/www/users/…`) |
+| `SFTP_HOST` | **identisch** Jobboard |
+| `SFTP_PORT` | **identisch** Jobboard (`22`) |
+| `SFTP_USERNAME` | **identisch** Jobboard |
+| `SFTP_PASSWORD` | **identisch** Jobboard |
+| `SFTP_REMOTE_PATH` | wie Jobboard, nur Zielordner: wenn Jobboard `jobhunt` → hier **`discount`** (Ordner vorher per SFTP anlegen) |
 | `LIDL_STORE_ID` | optional, Default `DE1266` |
 
 Workflow: `.github/workflows/deploy.yml` — täglich + bei Push auf `main` + manuell.

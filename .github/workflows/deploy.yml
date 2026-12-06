@@ -83,63 +83,17 @@ jobs:
           LIDL_DATABASE_PATH: data/discount.db
         run: python -m scripts.export_static
 
-      # Hetzner SFTP is often chrooted — absolute /usr/www/users/... realpath fails.
-      # SFTP_REMOTE_PATH = Ordnername relativ zum SFTP-Login, z.B. "discount"
-      # (analog Jobboard: dort steht vermutlich "jobhunt", nicht der volle Serverpfad).
+      # Same SFTP action + inputs as jobboard (wlixcc). Only local/remote paths differ.
+      # SFTP_REMOTE_PATH: same style as jobboard (e.g. jobhunt → discount), folder must exist.
       - name: Deploy via SFTP
-        env:
-          SFTP_HOST: ${{ secrets.SFTP_HOST }}
-          SFTP_PORT: ${{ secrets.SFTP_PORT }}
-          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
-          # Prefer SSHPASS env (-e): sshpass -p breaks on some password chars.
-          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
-          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass
-          missing=0
-          for v in SFTP_HOST SFTP_USERNAME SSHPASS; do
-            if [ -z "${!v}" ]; then
-              echo "::error::Secret/env $v is empty"
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-          # Non-leaking sanity: length only (catches truncated / empty paste).
-          echo "SFTP auth: user=${SFTP_USERNAME} host=${SFTP_HOST} port=${SFTP_PORT:-22} pass_len=${#SSHPASS}"
-          REMOTE_DIR="${SFTP_REMOTE_PATH:-discount}"
-          REMOTE_DIR="${REMOTE_DIR#/}"
-          REMOTE_DIR="${REMOTE_DIR%/}"
-          # If someone pasted the absolute www path, keep only the last segment.
-          case "$REMOTE_DIR" in
-            usr/www/users/*/*)
-              REMOTE_DIR="${REMOTE_DIR##*/}"
-              ;;
-            usr/www/users/*)
-              REMOTE_DIR="discount"
-              ;;
-          esac
-          if [ -z "$REMOTE_DIR" ] || [ "$REMOTE_DIR" = "." ]; then
-            REMOTE_DIR="discount"
-          fi
-          echo "Uploading site/ → SFTP cwd / ${REMOTE_DIR}/"
-          printf '%s\n' \
-            "-mkdir ${REMOTE_DIR}" \
-            "cd ${REMOTE_DIR}" \
-            "put site/index.html" \
-            "put site/style.css" \
-            "bye" > /tmp/sftp-batch.txt
-          # Hetzner often accepts keyboard-interactive (PAM), not plain "password".
-          # Interactive `sftp` works; forcing only `password` → Permission denied.
-          sshpass -e sftp \
-            -P "${SFTP_PORT:-22}" \
-            -oPreferredAuthentications=keyboard-interactive,password \
-            -oPubkeyAuthentication=no \
-            -oNumberOfPasswordPrompts=1 \
-            -oStrictHostKeyChecking=accept-new \
-            -b /tmp/sftp-batch.txt \
-            "${SFTP_USERNAME}@${SFTP_HOST}"
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        with:
+          server: ${{ secrets.SFTP_HOST }}
+          port: ${{ secrets.SFTP_PORT }}
+          username: ${{ secrets.SFTP_USERNAME }}
+          password: ${{ secrets.SFTP_PASSWORD }}
+          ssh_private_key: ''
+          local_path: ./site/.
+          remote_path: ${{ secrets.SFTP_REMOTE_PATH }}
+          sftp_only: true
 
