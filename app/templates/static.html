@@ -29,7 +29,7 @@
     </div>
     <div class="meta">
       <p>Letzter Sync: <strong>{{ last_sync or "unbekannt" }}</strong></p>
-      <p>Sortierung: <strong>Häufigkeit → Score</strong> · Activate nur lokal · Ignore speichert auf dem Host</p>
+      <p>Sortierung: <strong>Häufigkeit → Score</strong> · Activate nur lokal · Ignore blendet sofort aus</p>
     </div>
   </section>
 
@@ -88,13 +88,13 @@
               <span class="pill">Filiale · kein Activate nötig</span>
             {% endif %}
             {% if not row.watched %}
-            <form method="post" action="watch.php">
+            <form method="post" action="watch.php" data-action="watch">
               <input type="hidden" name="art_id" value="{{ row.art_id }}">
               <input type="hidden" name="redirect" value="./">
               <button type="submit" class="ghost">Dauerhaft beobachten</button>
             </form>
             {% endif %}
-            <form method="post" action="ignore.php">
+            <form method="post" action="ignore.php" data-action="ignore">
               <input type="hidden" name="art_id" value="{{ row.art_id }}">
               <input type="hidden" name="redirect" value="./">
               <button type="submit" class="ghost">Produkt ignorieren</button>
@@ -113,6 +113,17 @@
   {% endif %}
   <script>
     (function () {
+      function cardsFor(artId) {
+        return document.querySelectorAll('article.match[data-art-id="' + CSS.escape(artId) + '"]');
+      }
+
+      function hideIgnored(artId) {
+        cardsFor(artId).forEach(function (el) {
+          el.classList.add("is-ignored");
+          el.hidden = true;
+        });
+      }
+
       function markWatched(el) {
         el.classList.add("is-watched");
         var h3 = el.querySelector("h3");
@@ -123,29 +134,83 @@
           h3.appendChild(document.createTextNode(" "));
           h3.appendChild(pill);
         }
+        var watchForm = el.querySelector('form[data-action="watch"]');
+        if (watchForm) watchForm.remove();
         var list = el.parentElement;
         if (list) list.prepend(el);
       }
 
-      Promise.all([
-        fetch("ignore.php", { credentials: "same-origin", cache: "no-store" })
-          .then(function (r) { return r.ok ? r.json() : { ignored: [] }; })
-          .catch(function () { return { ignored: [] }; }),
-        fetch("watch.php", { credentials: "same-origin", cache: "no-store" })
-          .then(function (r) { return r.ok ? r.json() : { watched: [] }; })
-          .catch(function () { return { watched: [] }; })
-      ]).then(function (results) {
-        var ignored = new Set(results[0].ignored || []);
-        var watched = new Set(results[1].watched || []);
-        document.querySelectorAll("article.match[data-art-id]").forEach(function (el) {
-          var artId = el.getAttribute("data-art-id");
-          if (ignored.has(artId)) {
-            el.hidden = true;
-            return;
-          }
-          if (watched.has(artId)) markWatched(el);
+      function postOk(response) {
+        // redirect:manual → 303 same-origin, or opaqueredirect in some engines
+        return (
+          response.status === 303 ||
+          response.status === 204 ||
+          response.type === "opaqueredirect" ||
+          response.ok
+        );
+      }
+
+      document.querySelectorAll("form[data-action]").forEach(function (form) {
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var action = form.getAttribute("data-action");
+          var artId = (new FormData(form).get("art_id") || "").toString();
+          if (!artId) return;
+
+          var button = form.querySelector("button");
+          if (button) button.disabled = true;
+
+          fetch(form.getAttribute("action"), {
+            method: "POST",
+            body: new FormData(form),
+            credentials: "same-origin",
+            redirect: "manual",
+            cache: "no-store",
+          })
+            .then(function (response) {
+              if (!postOk(response)) {
+                throw new Error("HTTP " + response.status);
+              }
+              if (action === "ignore") {
+                hideIgnored(artId);
+                return;
+              }
+              cardsFor(artId).forEach(markWatched);
+            })
+            .catch(function () {
+              if (button) button.disabled = false;
+              form.submit(); // fallback: classic POST + redirect
+            });
         });
       });
+
+      Promise.all([
+        fetch("ignore.php", { credentials: "same-origin", cache: "no-store" })
+          .then(function (r) {
+            if (!r.ok) throw new Error("ignore " + r.status);
+            return r.json();
+          }),
+        fetch("watch.php", { credentials: "same-origin", cache: "no-store" })
+          .then(function (r) {
+            if (!r.ok) throw new Error("watch " + r.status);
+            return r.json();
+          }),
+      ])
+        .then(function (results) {
+          var ignored = new Set(results[0].ignored || []);
+          var watched = new Set(results[1].watched || []);
+          document.querySelectorAll("article.match[data-art-id]").forEach(function (el) {
+            var artId = el.getAttribute("data-art-id");
+            if (ignored.has(artId)) {
+              hideIgnored(artId);
+              return;
+            }
+            if (watched.has(artId)) markWatched(el);
+          });
+        })
+        .catch(function (err) {
+          console.warn("ignore/watch sync failed", err);
+        });
     })();
   </script>
 </body>

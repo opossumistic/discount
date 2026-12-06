@@ -180,6 +180,12 @@ button.ghost {
   background: #fff;
 }
 
+/* Author display:grid beats UA [hidden] without !important — must win. */
+.match[hidden],
+.match.is-ignored {
+  display: none !important;
+}
+
 .score {
   width: 4.5rem;
   text-align: center;
