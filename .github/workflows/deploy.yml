@@ -83,8 +83,38 @@ jobs:
           LIDL_DATABASE_PATH: data/discount.db
         run: python -m scripts.export_static
 
-      # Same SFTP action + inputs as jobboard (wlixcc). Only local/remote paths differ.
-      # SFTP_REMOTE_PATH: same style as jobboard (e.g. jobhunt → discount), folder must exist.
+      # Same SFTP action as jobboard. Normalize remote path: Hetzner SFTP is chrooted,
+      # so /usr/www/users/... and leading "/" break realpath → relative under login home.
+      - name: Normalize SFTP remote path
+        id: sftp
+        env:
+          RAW_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
+        run: |
+          set -euo pipefail
+          DEFAULT="public_html/discount"
+          REMOTE="${RAW_REMOTE_PATH:-$DEFAULT}"
+          REMOTE="${REMOTE#/}"
+          REMOTE="${REMOTE%/}"
+          case "$REMOTE" in
+            usr/www/users/*/public_html/discount|usr/www/users/*/public_html/discount/*)
+              REMOTE="public_html/discount"
+              ;;
+            usr/www/users/*/public_html)
+              REMOTE="public_html/discount"
+              ;;
+            usr/www/users/*)
+              REMOTE="$DEFAULT"
+              ;;
+            public_html|discount)
+              REMOTE="$DEFAULT"
+              ;;
+          esac
+          if [ -z "$REMOTE" ] || [ "$REMOTE" = "." ]; then
+            REMOTE="$DEFAULT"
+          fi
+          echo "path=${REMOTE}" >> "$GITHUB_OUTPUT"
+          echo "SFTP remote_path → ${REMOTE} (folder must already exist; sftp_only skips mkdir)"
+
       - name: Deploy via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
@@ -93,7 +123,7 @@ jobs:
           username: ${{ secrets.SFTP_USERNAME }}
           password: ${{ secrets.SFTP_PASSWORD }}
           ssh_private_key: ''
-          local_path: ./site/.
-          remote_path: ${{ secrets.SFTP_REMOTE_PATH }}
+          local_path: ./site
+          remote_path: ${{ steps.sftp.outputs.path }}
           sftp_only: true
 
