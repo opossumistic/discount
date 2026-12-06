@@ -3,10 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 SORT_ORDERS = {
-    "frequency": "p.buy_count DESC, m.score DESC, o.title ASC",
-    "savings_eur": "o.savings_amount IS NULL, o.savings_amount DESC, p.buy_count DESC, m.score DESC",
-    "savings_pct": "o.savings_pct IS NULL, o.savings_pct DESC, p.buy_count DESC, m.score DESC",
-    "score": "m.score DESC, p.buy_count DESC, o.title ASC",
+    "frequency": "p.watched DESC, p.buy_count DESC, m.score DESC, o.title ASC",
+    "savings_eur": "p.watched DESC, o.savings_amount IS NULL, o.savings_amount DESC, p.buy_count DESC, m.score DESC",
+    "savings_pct": "p.watched DESC, o.savings_pct IS NULL, o.savings_pct DESC, p.buy_count DESC, m.score DESC",
+    "score": "p.watched DESC, m.score DESC, p.buy_count DESC, o.title ASC",
 }
 
 
@@ -21,7 +21,7 @@ def query_matches(
     sql = """
         SELECT
             m.score, m.band, m.reason,
-            p.art_id, p.name AS product_name, p.last_bought, p.buy_count,
+            p.art_id, p.name AS product_name, p.last_bought, p.buy_count, p.watched,
             o.id AS offer_id, o.source, o.external_id, o.title AS offer_title,
             o.description, o.brand, o.image, o.url, o.valid_from, o.valid_to,
             o.is_activated, o.section, o.campaign,

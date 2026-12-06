@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS products (
     normalized_name TEXT NOT NULL,
     last_bought TEXT,
     buy_count INTEGER NOT NULL DEFAULT 0,
-    ignored INTEGER NOT NULL DEFAULT 0
+    ignored INTEGER NOT NULL DEFAULT 0,
+    watched INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS offers (
@@ -93,6 +94,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE offers ADD COLUMN savings_amount REAL")
     if "savings_pct" not in offer_cols:
         conn.execute("ALTER TABLE offers ADD COLUMN savings_pct REAL")
+
+    product_cols = {row[1] for row in conn.execute("PRAGMA table_info(products)")}
+    if "watched" not in product_cols:
+        conn.execute(
+            "ALTER TABLE products ADD COLUMN watched INTEGER NOT NULL DEFAULT 0"
+        )
 
 
 @contextmanager

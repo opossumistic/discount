@@ -8,6 +8,7 @@ services:
     environment:
       LIDL_TOKEN_FILE: /data/refresh_token
       LIDL_IGNORE_FILE: /data/ignored_art_ids
+      LIDL_WATCH_FILE: /data/watched_art_ids
       LIDL_DATABASE_PATH: /data/discount.db
     volumes:
       - ./data:/data

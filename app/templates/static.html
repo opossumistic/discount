@@ -44,7 +44,7 @@
     <h2>{{ "Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
     <div class="match-list">
       {% for row in rows %}
-      <article class="match band-{{ row.band }}" data-art-id="{{ row.art_id }}">
+      <article class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}" data-art-id="{{ row.art_id }}">
         <div class="score">
           <span class="value">{{ '%.0f'|format(row.score) }}</span>
           <span class="band">{{ row.band }}</span>
@@ -53,7 +53,10 @@
           <div class="pair">
             <div>
               <p class="label">Gekauft</p>
-              <h3>{{ row.product_name }}</h3>
+              <h3>
+                {{ row.product_name }}
+                {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
+              </h3>
               <p class="muted">{{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }}</p>
             </div>
             <div>
@@ -84,6 +87,13 @@
             {% else %}
               <span class="pill">Filiale · kein Activate nötig</span>
             {% endif %}
+            {% if not row.watched %}
+            <form method="post" action="watch.php">
+              <input type="hidden" name="art_id" value="{{ row.art_id }}">
+              <input type="hidden" name="redirect" value="./">
+              <button type="submit" class="ghost">Dauerhaft beobachten</button>
+            </form>
+            {% endif %}
             <form method="post" action="ignore.php">
               <input type="hidden" name="art_id" value="{{ row.art_id }}">
               <input type="hidden" name="redirect" value="./">
@@ -103,17 +113,39 @@
   {% endif %}
   <script>
     (function () {
-      fetch("ignore.php", { credentials: "same-origin", cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : { ignored: [] }; })
-        .then(function (data) {
-          var ignored = new Set(data.ignored || []);
-          document.querySelectorAll("article.match[data-art-id]").forEach(function (el) {
-            if (ignored.has(el.getAttribute("data-art-id"))) {
-              el.hidden = true;
-            }
-          });
-        })
-        .catch(function () { /* ignore.php missing on pure local static preview */ });
+      function markWatched(el) {
+        el.classList.add("is-watched");
+        var h3 = el.querySelector("h3");
+        if (h3 && !h3.querySelector(".pill.watch")) {
+          var pill = document.createElement("span");
+          pill.className = "pill watch";
+          pill.textContent = "beobachtet";
+          h3.appendChild(document.createTextNode(" "));
+          h3.appendChild(pill);
+        }
+        var list = el.parentElement;
+        if (list) list.prepend(el);
+      }
+
+      Promise.all([
+        fetch("ignore.php", { credentials: "same-origin", cache: "no-store" })
+          .then(function (r) { return r.ok ? r.json() : { ignored: [] }; })
+          .catch(function () { return { ignored: [] }; }),
+        fetch("watch.php", { credentials: "same-origin", cache: "no-store" })
+          .then(function (r) { return r.ok ? r.json() : { watched: [] }; })
+          .catch(function () { return { watched: [] }; })
+      ]).then(function (results) {
+        var ignored = new Set(results[0].ignored || []);
+        var watched = new Set(results[1].watched || []);
+        document.querySelectorAll("article.match[data-art-id]").forEach(function (el) {
+          var artId = el.getAttribute("data-art-id");
+          if (ignored.has(artId)) {
+            el.hidden = true;
+            return;
+          }
+          if (watched.has(artId)) markWatched(el);
+        });
+      });
     })();
   </script>
 </body>

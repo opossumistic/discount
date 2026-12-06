@@ -11,7 +11,7 @@ from app.services.leaflet_client import LeafletClient
 from app.services.lidl_client import LidlAuthError, LidlClient
 from app.services.matching import match_product_to_offers, prepare_offer_for_match
 from app.services.normalize import normalize_art_id, normalize_name
-from app.services.ignore_store import IgnoreStore
+from app.services.art_id_store import ArtIdStore
 from app.services.offer_links import build_offer_url
 from app.services.receipts import parse_receipt_items, receipt_store
 from app.services.savings import extract_savings
@@ -25,11 +25,13 @@ class SyncService:
         self,
         settings: Settings,
         token_store: TokenStore,
-        ignore_store: IgnoreStore | None = None,
+        ignore_store: ArtIdStore | None = None,
+        watch_store: ArtIdStore | None = None,
     ) -> None:
         self.settings = settings
         self.token_store = token_store
-        self.ignore_store = ignore_store or IgnoreStore(settings.ignore_file)
+        self.ignore_store = ignore_store or ArtIdStore(settings.ignore_file)
+        self.watch_store = watch_store or ArtIdStore(settings.watch_file)
         self._lock = threading.Lock()
 
     def sync_all(self, conn, *, store_id_override: str | None = None) -> dict[str, Any]:
@@ -68,6 +70,7 @@ class SyncService:
                 stats["warnings"].append(f"Lidl-Account Sync fehlgeschlagen: {exc}")
 
             stats["ignored"] = self._apply_ignores(conn)
+            stats["watched"] = self._apply_watches(conn)
             stats["matches"] = self._recompute_matches(conn)
             set_meta(conn, "last_sync", utc_now_iso())
             set_meta(conn, "last_sync_stats", dumps(stats))
@@ -83,6 +86,13 @@ class SyncService:
         conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
         conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
 
+    def watch_product(self, conn, art_id: str) -> None:
+        art_id = art_id.strip()
+        if not art_id:
+            return
+        self.watch_store.add(art_id)
+        conn.execute("UPDATE products SET watched = 1 WHERE art_id = ?", (art_id,))
+
     def _apply_ignores(self, conn) -> int:
         ignored_ids = self.ignore_store.read()
         if not ignored_ids:
@@ -91,6 +101,14 @@ class SyncService:
             conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
             conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
         return len(ignored_ids)
+
+    def _apply_watches(self, conn) -> int:
+        watched_ids = self.watch_store.read()
+        if not watched_ids:
+            return 0
+        for art_id in watched_ids:
+            conn.execute("UPDATE products SET watched = 1 WHERE art_id = ?", (art_id,))
+        return len(watched_ids)
 
     def _cutoff(self) -> datetime:
         return datetime.now(timezone.utc) - timedelta(days=30 * self.settings.receipt_months)
@@ -165,14 +183,17 @@ class SyncService:
 
         for art_id, agg in product_agg.items():
             existing = conn.execute(
-                "SELECT ignored FROM products WHERE art_id = ?",
+                "SELECT ignored, watched FROM products WHERE art_id = ?",
                 (art_id,),
             ).fetchone()
             ignored = int(existing["ignored"]) if existing else 0
+            watched = int(existing["watched"]) if existing else 0
             conn.execute(
                 """
-                INSERT INTO products(art_id, name, normalized_name, last_bought, buy_count, ignored)
-                VALUES(?, ?, ?, ?, ?, ?)
+                INSERT INTO products(
+                    art_id, name, normalized_name, last_bought, buy_count, ignored, watched
+                )
+                VALUES(?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(art_id) DO UPDATE SET
                     name=excluded.name,
                     normalized_name=excluded.normalized_name,
@@ -186,14 +207,20 @@ class SyncService:
                     agg["last_bought"],
                     agg["buy_count"],
                     ignored,
+                    watched,
                 ),
             )
 
-        # Remove products that no longer appear in the window
+        # Drop products outside the receipt window unless ignored or watched.
         if product_agg:
             placeholders = ",".join("?" for _ in product_agg)
             conn.execute(
-                f"DELETE FROM products WHERE art_id NOT IN ({placeholders}) AND ignored = 0",
+                f"""
+                DELETE FROM products
+                WHERE art_id NOT IN ({placeholders})
+                  AND ignored = 0
+                  AND watched = 0
+                """,
                 tuple(product_agg.keys()),
             )
 

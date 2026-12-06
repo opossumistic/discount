@@ -275,6 +275,17 @@ a.offer-link:hover {
   color: var(--ok);
 }
 
+.pill.watch {
+  background: #fff3cd;
+  color: #8a5a00;
+  margin-left: 0.35rem;
+  vertical-align: middle;
+}
+
+.match.is-watched {
+  border-color: #e6b800;
+}
+
 .thumb {
   width: 88px;
   height: 88px;

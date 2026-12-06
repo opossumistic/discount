@@ -80,7 +80,10 @@
         <div class="pair">
           <div>
             <p class="label">Gekauft</p>
-            <h3>{{ row.product_name }}</h3>
+            <h3>
+              {{ row.product_name }}
+              {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
+            </h3>
             <p class="muted">{{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }} · {{ row.art_id }}</p>
           </div>
           <div>
@@ -123,6 +126,11 @@
             {% endif %}
           {% else %}
             <span class="pill">Filiale · kein Activate nötig</span>
+          {% endif %}
+          {% if not row.watched %}
+          <form method="post" action="/watch/{{ row.art_id }}">
+            <button type="submit" class="ghost">Dauerhaft beobachten</button>
+          </form>
           {% endif %}
           <form method="post" action="/ignore/{{ row.art_id }}">
             <button type="submit" class="ghost">Produkt ignorieren</button>

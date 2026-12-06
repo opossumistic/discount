@@ -12,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
 from app.queries import SORT_ORDERS, query_matches
-from app.services.ignore_store import IgnoreStore
+from app.services.art_id_store import ArtIdStore
 from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
@@ -23,8 +23,9 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 init_db(settings.database_path)
 token_store = TokenStore(settings.token_file, bootstrap=settings.refresh_token)
-ignore_store = IgnoreStore(settings.ignore_file)
-sync_service = SyncService(settings, token_store, ignore_store)
+ignore_store = ArtIdStore(settings.ignore_file)
+watch_store = ArtIdStore(settings.watch_file)
+sync_service = SyncService(settings, token_store, ignore_store, watch_store)
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -142,9 +143,10 @@ def sync(
 def rematch() -> RedirectResponse:
     with db_session(settings.database_path) as conn:
         ignored = sync_service._apply_ignores(conn)
+        watched = sync_service._apply_watches(conn)
         n = sync_service._recompute_matches(conn)
     return RedirectResponse(
-        url=f"/?message={_q(f'Matching neu: {n} Treffer ({ignored} ignores)')}",
+        url=f"/?message={_q(f'Matching neu: {n} Treffer ({ignored} ignores, {watched} watched)')}",
         status_code=303,
     )
 
@@ -173,6 +175,16 @@ def ignore_product(art_id: str) -> RedirectResponse:
     with db_session(settings.database_path) as conn:
         sync_service.ignore_product(conn, art_id)
     return RedirectResponse(url=f"/?message={_q('Produkt ausgeblendet')}", status_code=303)
+
+
+@app.post("/watch/{art_id}")
+def watch_product(art_id: str) -> RedirectResponse:
+    with db_session(settings.database_path) as conn:
+        sync_service.watch_product(conn, art_id)
+    return RedirectResponse(
+        url=f"/?message={_q('Produkt wird dauerhaft beobachtet')}",
+        status_code=303,
+    )
 
 
 @app.get("/health")

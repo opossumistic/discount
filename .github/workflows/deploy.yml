@@ -85,8 +85,8 @@ jobs:
           echo "path=${REMOTE}" >> "$GITHUB_OUTPUT"
           echo "SFTP remote_path → ${REMOTE}"
 
-      # Remote ignore list (written by ignore.php) is source of truth for CI sync.
-      - name: Fetch remote ignored products
+      # Remote lists from ignore.php / watch.php — source of truth for CI sync.
+      - name: Fetch remote ignore/watch lists
         env:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_PORT: ${{ secrets.SFTP_PORT }}
@@ -99,22 +99,30 @@ jobs:
           sudo apt-get install -y -qq sshpass
           mkdir -p data
           : > data/ignored_art_ids
-          printf '%s\n' \
-            "cd ${REMOTE_PATH}/private" \
-            "get ignored_art_ids data/ignored_art_ids" \
-            "bye" > /tmp/sftp-get-ignores.txt
+          : > data/watched_art_ids
+          fetch_one() {
+            local remote_name="$1"
+            local local_path="$2"
+            printf '%s\n' \
+              "cd ${REMOTE_PATH}/private" \
+              "get ${remote_name} ${local_path}" \
+              "bye" > /tmp/sftp-get-list.txt
+            if sshpass -e sftp -oBatchMode=no -b /tmp/sftp-get-list.txt \
+              -P "${SFTP_PORT:-22}" \
+              -oStrictHostKeyChecking=no \
+              "${SFTP_USERNAME}@${SFTP_HOST}"; then
+              echo "Fetched ${remote_name}"
+            else
+              echo "No remote ${remote_name} yet (ok on first deploy)"
+              : > "${local_path}"
+            fi
+          }
           set +e
-          sshpass -e sftp -oBatchMode=no -b /tmp/sftp-get-ignores.txt \
-            -P "${SFTP_PORT:-22}" \
-            -oStrictHostKeyChecking=no \
-            "${SFTP_USERNAME}@${SFTP_HOST}"
-          status=$?
+          fetch_one ignored_art_ids data/ignored_art_ids
+          fetch_one watched_art_ids data/watched_art_ids
           set -e
-          if [ "$status" -ne 0 ]; then
-            echo "No remote ignore file yet (ok on first deploy)"
-            : > data/ignored_art_ids
-          fi
-          echo "Ignored art_ids: $(grep -cve '^[[:space:]]*$' data/ignored_art_ids || true)"
+          echo "Ignored: $(grep -cve '^[[:space:]]*$' data/ignored_art_ids || true)"
+          echo "Watched: $(grep -cve '^[[:space:]]*$' data/watched_art_ids || true)"
 
       - name: Sync Lidl data
         env:
@@ -124,6 +132,7 @@ jobs:
           LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
           LIDL_TOKEN_FILE: data/refresh_token
           LIDL_IGNORE_FILE: data/ignored_art_ids
+          LIDL_WATCH_FILE: data/watched_art_ids
           LIDL_DATABASE_PATH: data/discount.db
         run: |
           if [ -n "${{ secrets.LIDL_STORE_ID }}" ]; then
@@ -144,11 +153,12 @@ jobs:
           LIDL_STORE_ADDRESS: "Ivo-Hauptmann-Ring 1, 22159 Hamburg-Wandsbek"
           LIDL_TOKEN_FILE: data/refresh_token
           LIDL_IGNORE_FILE: data/ignored_art_ids
+          LIDL_WATCH_FILE: data/watched_art_ids
           LIDL_DATABASE_PATH: data/discount.db
         run: python -m scripts.export_static
 
       # Jobboard-style wlixcc + rsyncArgs so contents land in remote_path (not …/site).
-      # Exclude live ignore DB so deploys never wipe remote private/ignored_art_ids.
+      # Exclude live lists so deploys never wipe remote private/*_art_ids.
       - name: Deploy via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
@@ -160,4 +170,4 @@ jobs:
           local_path: ./site/
           remote_path: ${{ steps.sftp.outputs.path }}
           sftp_only: true
-          rsyncArgs: --exclude=.DS_Store --exclude=private/ignored_art_ids
+          rsyncArgs: --exclude=.DS_Store --exclude=private/ignored_art_ids --exclude=private/watched_art_ids

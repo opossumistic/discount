@@ -75,14 +75,15 @@ def main() -> int:
 
     hosting = ROOT / "hosting"
     shutil.copy2(hosting / "ignore.php", out_dir / "ignore.php")
+    shutil.copy2(hosting / "watch.php", out_dir / "watch.php")
     private = out_dir / "private"
     private.mkdir(parents=True, exist_ok=True)
     shutil.copy2(hosting / "private" / ".htaccess", private / ".htaccess")
-    # Do not ship ignored_art_ids — live file on the host must survive deploys.
+    # Do not ship ignore/watch lists — live files on the host must survive deploys.
 
     print(
         f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
-        f"{out_dir / 'stats.html'}, ignore.php"
+        f"{out_dir / 'stats.html'}, ignore.php, watch.php"
     )
     return 0
 
