@@ -72,6 +72,7 @@ def main() -> int:
     (out_dir / "index.html").write_text(index_html, encoding="utf-8")
     (out_dir / "stats.html").write_text(stats_html, encoding="utf-8")
     shutil.copy2(ROOT / "app" / "static" / "style.css", out_dir / "style.css")
+    shutil.copy2(ROOT / "app" / "static" / "favicon.svg", out_dir / "favicon.svg")
 
     hosting = ROOT / "hosting"
     shutil.copy2(hosting / "ignore.php", out_dir / "ignore.php")
