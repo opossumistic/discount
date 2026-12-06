@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Persist ignored product art_ids for the static dashboard.
  * GET  → JSON { "ignored": ["…"] }
- * POST → append art_id, redirect back (Basic Auth on the directory protects this).
+ * POST → action=add|remove (default add), then redirect.
  */
 
 $dir = __DIR__ . '/private';
@@ -63,16 +63,27 @@ if ($method === 'GET') {
 
 if ($method === 'POST') {
     $artId = trim((string) ($_POST['art_id'] ?? ''));
+    $action = trim((string) ($_POST['action'] ?? 'add'));
     if ($artId === '' || preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $artId) !== 1) {
         http_response_code(400);
         header('Content-Type: text/plain; charset=utf-8');
         echo 'bad art_id';
         exit;
     }
+    if (!in_array($action, ['add', 'remove'], true)) {
+        http_response_code(400);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'bad action';
+        exit;
+    }
 
     $ids = read_ids($file);
-    if (!in_array($artId, $ids, true)) {
+    if ($action === 'add' && !in_array($artId, $ids, true)) {
         $ids[] = $artId;
+        write_ids($file, $ids);
+    }
+    if ($action === 'remove') {
+        $ids = array_values(array_filter($ids, static fn(string $id): bool => $id !== $artId));
         write_ids($file, $ids);
     }
 

@@ -16,6 +16,7 @@ from app.services.art_id_store import ArtIdStore
 from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
+from app.template_filters import register_filters
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ sync_service = SyncService(settings, token_store, ignore_store, watch_store)
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+register_filters(templates.env)
 
 app = FastAPI(title="Lidl Discount Dashboard")
 static_dir = BASE_DIR / "static"
@@ -128,7 +130,7 @@ def sync(
             f"Sync OK: {result.get('products', 0)} Produkte, "
             f"{result.get('coupon_offers', 0)} Coupons, "
             f"{result.get('leaflet_offers', 0)} Leaflet, "
-            f"{result.get('matches', 0)} Matches"
+            f"{result.get('matches', 0)} Angebote"
         )
         if warnings:
             msg += " | " + " · ".join(warnings)
@@ -177,12 +179,29 @@ def ignore_product(art_id: str) -> RedirectResponse:
     return RedirectResponse(url=f"/?message={_q('Produkt ausgeblendet')}", status_code=303)
 
 
+@app.post("/unignore/{art_id}")
+def unignore_product(art_id: str) -> RedirectResponse:
+    with db_session(settings.database_path) as conn:
+        sync_service.unignore_product(conn, art_id)
+    return RedirectResponse(url=f"/?message={_q('Produkt wieder aktiv')}", status_code=303)
+
+
 @app.post("/watch/{art_id}")
 def watch_product(art_id: str) -> RedirectResponse:
     with db_session(settings.database_path) as conn:
         sync_service.watch_product(conn, art_id)
     return RedirectResponse(
         url=f"/?message={_q('Produkt wird dauerhaft beobachtet')}",
+        status_code=303,
+    )
+
+
+@app.post("/unwatch/{art_id}")
+def unwatch_product(art_id: str) -> RedirectResponse:
+    with db_session(settings.database_path) as conn:
+        sync_service.unwatch_product(conn, art_id)
+    return RedirectResponse(
+        url=f"/?message={_q('Beobachtung beendet')}",
         status_code=303,
     )
 

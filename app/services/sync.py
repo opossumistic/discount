@@ -87,6 +87,14 @@ class SyncService:
         conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
         conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
 
+    def unignore_product(self, conn, art_id: str) -> None:
+        art_id = art_id.strip()
+        if not art_id:
+            return
+        self.ignore_store.remove(art_id)
+        conn.execute("UPDATE products SET ignored = 0 WHERE art_id = ?", (art_id,))
+        self._recompute_matches(conn)
+
     def watch_product(self, conn, art_id: str) -> None:
         art_id = art_id.strip()
         if not art_id:
@@ -94,10 +102,16 @@ class SyncService:
         self.watch_store.add(art_id)
         conn.execute("UPDATE products SET watched = 1 WHERE art_id = ?", (art_id,))
 
+    def unwatch_product(self, conn, art_id: str) -> None:
+        art_id = art_id.strip()
+        if not art_id:
+            return
+        self.watch_store.remove(art_id)
+        conn.execute("UPDATE products SET watched = 0 WHERE art_id = ?", (art_id,))
+
     def _apply_ignores(self, conn) -> int:
         ignored_ids = self.ignore_store.read()
-        if not ignored_ids:
-            return 0
+        conn.execute("UPDATE products SET ignored = 0")
         for art_id in ignored_ids:
             conn.execute("UPDATE products SET ignored = 1 WHERE art_id = ?", (art_id,))
             conn.execute("DELETE FROM matches WHERE product_art_id = ?", (art_id,))
@@ -105,8 +119,7 @@ class SyncService:
 
     def _apply_watches(self, conn) -> int:
         watched_ids = self.watch_store.read()
-        if not watched_ids:
-            return 0
+        conn.execute("UPDATE products SET watched = 0")
         for art_id in watched_ids:
             conn.execute("UPDATE products SET watched = 1 WHERE art_id = ?", (art_id,))
         return len(watched_ids)

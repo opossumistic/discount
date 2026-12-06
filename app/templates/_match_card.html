@@ -1,0 +1,126 @@
+{# Expects: row, mode ('local'|'static') #}
+{% from "_icons.html" import icon_eye, icon_eye_off, icon_ban, icon_check %}
+<article
+  class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}"
+  {% if mode == 'static' %}
+  data-art-id="{{ row.art_id }}"
+  data-source="{{ row.source }}"
+  data-band="{{ row.band }}"
+  data-score="{{ '%.4f'|format(row.score) }}"
+  data-buy-count="{{ row.buy_count }}"
+  data-watched="{{ 1 if row.watched else 0 }}"
+  data-activated="{{ 1 if row.is_activated else 0 }}"
+  data-savings-amount="{% if row.savings_amount is not none %}{{ '%.4f'|format(row.savings_amount) }}{% endif %}"
+  data-savings-pct="{% if row.savings_pct is not none %}{{ '%.4f'|format(row.savings_pct) }}{% endif %}"
+  data-title="{{ row.offer_title }}"
+  {% endif %}
+>
+  {% if row.image %}
+  <img class="thumb" src="{{ row.image }}" alt="" loading="lazy">
+  {% endif %}
+  <div class="body">
+    <div class="match-head">
+      <h3 class="product-title">
+        {{ row.product_name }}
+        {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
+      </h3>
+      <span class="score-pill" title="Score">
+        <span class="value">{{ '%.0f'|format(row.score) }}</span>
+        <span class="band">{{ row.band }}</span>
+      </span>
+      <div class="icon-actions">
+        {% if mode == 'local' %}
+          {% if row.source == 'coupon' and not row.is_activated %}
+          <form method="post" action="/activate/{{ row.offer_id }}">
+            <button type="submit" class="icon-btn" title="Coupon freischalten" aria-label="Coupon freischalten">{{ icon_check() }}</button>
+          </form>
+          {% endif %}
+          {% if row.watched %}
+          <form method="post" action="/unwatch/{{ row.art_id }}">
+            <button type="submit" class="icon-btn active" title="Beobachtung beenden" aria-label="Beobachtung beenden">{{ icon_eye_off() }}</button>
+          </form>
+          {% else %}
+          <form method="post" action="/watch/{{ row.art_id }}">
+            <button type="submit" class="icon-btn" title="Dauerhaft beobachten" aria-label="Dauerhaft beobachten">{{ icon_eye() }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/ignore/{{ row.art_id }}">
+            <button type="submit" class="icon-btn danger" title="Produkt ignorieren" aria-label="Produkt ignorieren">{{ icon_ban() }}</button>
+          </form>
+        {% else %}
+          {% if row.watched %}
+          <form method="post" action="watch.php" data-action="unwatch">
+            <input type="hidden" name="art_id" value="{{ row.art_id }}">
+            <input type="hidden" name="action" value="remove">
+            <input type="hidden" name="redirect" value="./">
+            <button type="submit" class="icon-btn active" title="Beobachtung beenden" aria-label="Beobachtung beenden">{{ icon_eye_off() }}</button>
+          </form>
+          {% else %}
+          <form method="post" action="watch.php" data-action="watch">
+            <input type="hidden" name="art_id" value="{{ row.art_id }}">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="redirect" value="./">
+            <button type="submit" class="icon-btn" title="Dauerhaft beobachten" aria-label="Dauerhaft beobachten">{{ icon_eye() }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="ignore.php" data-action="ignore">
+            <input type="hidden" name="art_id" value="{{ row.art_id }}">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="redirect" value="./">
+            <button type="submit" class="icon-btn danger" title="Produkt ignorieren" aria-label="Produkt ignorieren">{{ icon_ban() }}</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <p class="offer-line">
+      {% if row.url %}
+      <a class="offer-link" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}</a>
+      {% else %}
+      {% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}
+      {% endif %}
+      {% if row.savings_amount is not none or row.savings_pct is not none %}
+      <span class="savings">
+        {% if row.savings_amount is not none %}−{{ row.savings_amount|de_money }} €{% endif %}
+        {% if row.savings_pct is not none %}<span class="pct">−{{ '%.0f'|format(row.savings_pct) }}%</span>{% endif %}
+      </span>
+      {% endif %}
+      {% if row.source == 'coupon' and row.is_activated %}
+      <span class="pill on">aktiviert</span>
+      {% endif %}
+    </p>
+
+    <table class="buy-stats">
+      <thead>
+        <tr>
+          <th>×</th>
+          <th>Zuletzt</th>
+          <th>Letzter €</th>
+          <th>Min €</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{{ row.buy_count }}</td>
+          <td>{{ row.last_bought|de_date }}</td>
+          <td>{{ row.last_price|de_money }}</td>
+          <td>{{ row.min_price|de_money }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <details class="match-details">
+      <summary>Details</summary>
+      {% if row.description %}<p>{{ row.description }}</p>{% endif %}
+      <p>
+        Treffer: {{ row.reason }}
+        {% if row.valid_from or row.valid_to %}
+        · {{ row.valid_from|de_date }} – {{ row.valid_to|de_date }}
+        {% endif %}
+        {% if row.campaign %} · {{ row.campaign }}{% endif %}
+        {% if row.source != 'coupon' %} · Filiale{% endif %}
+        {% if mode == 'local' %} · {{ row.art_id }}{% endif %}
+      </p>
+    </details>
+  </div>
+</article>

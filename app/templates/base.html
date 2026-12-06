@@ -25,7 +25,7 @@
   {% endif %}
 
   <nav class="site-nav">
-    <a href="/" {% if request and request.url.path == '/' %}aria-current="page"{% endif %}>Matches</a>
+    <a href="/" {% if request and request.url.path == '/' %}aria-current="page"{% endif %}>Angebote</a>
     <a href="/stats" {% if request and request.url.path.startswith('/stats') %}aria-current="page"{% endif %}>Stats</a>
   </nav>
 

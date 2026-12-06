@@ -17,7 +17,7 @@
   </header>
 
   <nav class="site-nav">
-    <a href="./" aria-current="page">Matches</a>
+    <a href="./" aria-current="page">Angebote</a>
     <a href="stats.html">Stats</a>
   </nav>
 
@@ -26,11 +26,10 @@
       <div><span class="n">{{ product_count }}</span> Produkte</div>
       <div><span class="n">{{ coupon_count }}</span> Coupons</div>
       <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
-      <div><span class="n" id="visible-match-count">{{ matches|length }}</span> Matches</div>
+      <div><span class="n" id="visible-match-count">{{ matches|length }}</span> Angebote</div>
     </div>
     <div class="meta">
-      <p>Letzter Sync: <strong>{{ last_sync or "unbekannt" }}</strong></p>
-      <p>Filter clientseitig · Activate nur lokal · Ignore/Watch sofort</p>
+      <p>Letzter Sync: <strong>{{ last_sync|de_datetime if last_sync else "unbekannt" }}</strong></p>
     </div>
     {% if matches %}
     <form class="filters" id="match-filters">
@@ -71,7 +70,7 @@
 
   {% if not matches %}
   <section class="panel empty">
-    <p>Keine Matches für die aktuelle Angebotswoche.</p>
+    <p>Keine Angebote für die aktuelle Woche.</p>
   </section>
   {% else %}
 
@@ -80,119 +79,137 @@
     <h2>{{ "Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
     <div class="match-list">
       {% for row in rows %}
-      <article
-        class="match band-{{ row.band }}{% if row.watched %} is-watched{% endif %}"
-        data-art-id="{{ row.art_id }}"
-        data-source="{{ row.source }}"
-        data-band="{{ row.band }}"
-        data-score="{{ '%.4f'|format(row.score) }}"
-        data-buy-count="{{ row.buy_count }}"
-        data-watched="{{ 1 if row.watched else 0 }}"
-        data-activated="{{ 1 if row.is_activated else 0 }}"
-        data-savings-amount="{% if row.savings_amount is not none %}{{ '%.4f'|format(row.savings_amount) }}{% endif %}"
-        data-savings-pct="{% if row.savings_pct is not none %}{{ '%.4f'|format(row.savings_pct) }}{% endif %}"
-        data-title="{{ row.offer_title }}"
-      >
-        <div class="score">
-          <span class="value">{{ '%.0f'|format(row.score) }}</span>
-          <span class="band">{{ row.band }}</span>
-        </div>
-        <div class="body">
-          <div class="pair">
-            <div>
-              <p class="label">Gekauft</p>
-              <h3>
-                {{ row.product_name }}
-                {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
-              </h3>
-              <p class="muted">
-                {{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }}
-                {% if row.last_price is not none %} · letzter Preis {{ '%.2f'|format(row.last_price) }} €{% endif %}
-                {% if row.min_price is not none %} · günstigster {{ '%.2f'|format(row.min_price) }} €{% endif %}
-              </p>
-            </div>
-            <div>
-              <p class="label">Angebot</p>
-              <h3>
-                {% if row.url %}
-                <a class="offer-link" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}</a>
-                {% else %}
-                {% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}
-                {% endif %}
-              </h3>
-              <p class="muted">{{ row.description or "" }}</p>
-              <p class="savings">
-                {% if row.savings_amount is not none %}−{{ '%.2f'|format(row.savings_amount) }} €{% endif %}
-                {% if row.savings_pct is not none %}<span class="pct">−{{ '%.0f'|format(row.savings_pct) }}%</span>{% endif %}
-                {% if row.savings_amount is none and row.savings_pct is none %}<span class="muted">Ersparnis unbekannt</span>{% endif %}
-              </p>
-              <p class="muted">
-                {% if row.campaign %}{{ row.campaign }} · {% endif %}
-                {% if row.valid_from or row.valid_to %}{{ row.valid_from[:10] if row.valid_from else "?" }} – {{ row.valid_to[:10] if row.valid_to else "?" }}{% endif %}
-              </p>
-            </div>
-          </div>
-          <p class="reason">Match: {{ row.reason }}</p>
-          <div class="actions">
-            {% if row.source == "coupon" %}
-              <span class="pill {% if row.is_activated %}on{% endif %}">{% if row.is_activated %}aktiviert{% else %}Coupon — freischalten in der App / lokal{% endif %}</span>
-            {% else %}
-              <span class="pill">Filiale · kein Activate nötig</span>
-            {% endif %}
-            {% if not row.watched %}
-            <form method="post" action="watch.php" data-action="watch">
-              <input type="hidden" name="art_id" value="{{ row.art_id }}">
-              <input type="hidden" name="redirect" value="./">
-              <button type="submit" class="ghost">Dauerhaft beobachten</button>
-            </form>
-            {% endif %}
-            <form method="post" action="ignore.php" data-action="ignore">
-              <input type="hidden" name="art_id" value="{{ row.art_id }}">
-              <input type="hidden" name="redirect" value="./">
-              <button type="submit" class="ghost">Produkt ignorieren</button>
-            </form>
-          </div>
-        </div>
-        {% if row.image %}
-        <img class="thumb" src="{{ row.image }}" alt="" loading="lazy">
-        {% endif %}
-      </article>
+      {% with mode='static' %}
+      {% include "_match_card.html" %}
+      {% endwith %}
       {% endfor %}
     </div>
   </section>
   {% endfor %}
 
   <section class="panel empty" id="filter-empty" hidden>
-    <p>Keine Matches für diese Filter.</p>
+    <p>Keine Angebote für diese Filter.</p>
+  </section>
+
+  <section class="panel" id="ignored-drawer" hidden>
+    <details>
+      <summary>Ignorierte (<span id="ignored-count">0</span>)</summary>
+      <div class="match-list" id="ignored-list"></div>
+    </details>
   </section>
   {% endif %}
   <script>
     (function () {
+      var ICON_EYE = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      var ICON_EYE_OFF = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+      var ICON_BAN = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>';
+
       function cardsFor(artId) {
         return document.querySelectorAll('article.match[data-art-id="' + CSS.escape(artId) + '"]');
+      }
+
+      function updateIgnoredDrawer() {
+        var drawer = document.getElementById("ignored-drawer");
+        var list = document.getElementById("ignored-list");
+        var countEl = document.getElementById("ignored-count");
+        if (!drawer || !list || !countEl) return;
+        var ignoredCards = document.querySelectorAll("article.match.is-ignored");
+        ignoredCards.forEach(function (card) { list.appendChild(card); });
+        countEl.textContent = String(ignoredCards.length);
+        drawer.hidden = ignoredCards.length === 0;
+      }
+
+      function ensureUnignoreForm(el) {
+        var actions = el.querySelector(".icon-actions");
+        if (!actions) return;
+        var ignoreForm = actions.querySelector('form[data-action="ignore"]');
+        if (ignoreForm) ignoreForm.remove();
+        if (actions.querySelector('form[data-action="unignore"]')) return;
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = "ignore.php";
+        form.setAttribute("data-action", "unignore");
+        form.innerHTML =
+          '<input type="hidden" name="art_id" value="' + el.getAttribute("data-art-id") + '">' +
+          '<input type="hidden" name="action" value="remove">' +
+          '<input type="hidden" name="redirect" value="./">' +
+          '<button type="submit" class="icon-btn" title="Ignorieren aufheben" aria-label="Ignorieren aufheben">' + ICON_BAN + "</button>";
+        actions.appendChild(form);
+        bindActionForm(form);
+      }
+
+      function setWatchState(el, watched) {
+        el.classList.toggle("is-watched", watched);
+        el.setAttribute("data-watched", watched ? "1" : "0");
+        var h3 = el.querySelector("h3.product-title");
+        if (h3) {
+          var pill = h3.querySelector(".pill.watch");
+          if (watched && !pill) {
+            pill = document.createElement("span");
+            pill.className = "pill watch";
+            pill.textContent = "beobachtet";
+            h3.appendChild(pill);
+          } else if (!watched && pill) {
+            pill.remove();
+          }
+        }
+        var actions = el.querySelector(".icon-actions");
+        if (!actions) return;
+        var old = actions.querySelector('form[data-action="watch"], form[data-action="unwatch"]');
+        if (old) old.remove();
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = "watch.php";
+        form.setAttribute("data-action", watched ? "unwatch" : "watch");
+        form.innerHTML =
+          '<input type="hidden" name="art_id" value="' + el.getAttribute("data-art-id") + '">' +
+          '<input type="hidden" name="action" value="' + (watched ? "remove" : "add") + '">' +
+          '<input type="hidden" name="redirect" value="./">' +
+          '<button type="submit" class="icon-btn' + (watched ? " active" : "") + '" title="' +
+          (watched ? "Beobachtung beenden" : "Dauerhaft beobachten") +
+          '" aria-label="' + (watched ? "Beobachtung beenden" : "Dauerhaft beobachten") + '">' +
+          (watched ? ICON_EYE_OFF : ICON_EYE) + "</button>";
+        var ban = actions.querySelector('form[data-action="ignore"], form[data-action="unignore"]');
+        if (ban) actions.insertBefore(form, ban);
+        else actions.appendChild(form);
+        bindActionForm(form);
       }
 
       function hideIgnored(artId) {
         cardsFor(artId).forEach(function (el) {
           el.classList.add("is-ignored");
-          el.hidden = true;
+          el.hidden = false;
+          ensureUnignoreForm(el);
         });
+        updateIgnoredDrawer();
         applyFilters();
       }
 
-      function markWatched(el) {
-        el.classList.add("is-watched");
-        el.setAttribute("data-watched", "1");
-        var h3 = el.querySelector("h3");
-        if (h3 && !h3.querySelector(".pill.watch")) {
-          var pill = document.createElement("span");
-          pill.className = "pill watch";
-          pill.textContent = "beobachtet";
-          h3.appendChild(document.createTextNode(" "));
-          h3.appendChild(pill);
-        }
-        var watchForm = el.querySelector('form[data-action="watch"]');
-        if (watchForm) watchForm.remove();
+      function showUnignored(artId) {
+        cardsFor(artId).forEach(function (el) {
+          el.classList.remove("is-ignored");
+          var unignore = el.querySelector('form[data-action="unignore"]');
+          if (unignore) unignore.remove();
+          if (!el.querySelector('form[data-action="ignore"]')) {
+            var actions = el.querySelector(".icon-actions");
+            if (actions) {
+              var form = document.createElement("form");
+              form.method = "post";
+              form.action = "ignore.php";
+              form.setAttribute("data-action", "ignore");
+              form.innerHTML =
+                '<input type="hidden" name="art_id" value="' + artId + '">' +
+                '<input type="hidden" name="action" value="add">' +
+                '<input type="hidden" name="redirect" value="./">' +
+                '<button type="submit" class="icon-btn danger" title="Produkt ignorieren" aria-label="Produkt ignorieren">' + ICON_BAN + "</button>";
+              actions.appendChild(form);
+              bindActionForm(form);
+            }
+          }
+          var section = document.querySelector('section.match-section[data-section-source="' + el.getAttribute("data-source") + '"] .match-list');
+          if (section) section.appendChild(el);
+        });
+        updateIgnoredDrawer();
         applyFilters();
       }
 
@@ -323,7 +340,9 @@
         form.addEventListener("change", applyFilters);
       }
 
-      document.querySelectorAll("form[data-action]").forEach(function (actionForm) {
+      function bindActionForm(actionForm) {
+        if (actionForm.dataset.bound === "1") return;
+        actionForm.dataset.bound = "1";
         actionForm.addEventListener("submit", function (event) {
           event.preventDefault();
           var action = actionForm.getAttribute("data-action");
@@ -346,14 +365,26 @@
                 hideIgnored(artId);
                 return;
               }
-              cardsFor(artId).forEach(markWatched);
+              if (action === "unignore") {
+                showUnignored(artId);
+                return;
+              }
+              if (action === "unwatch") {
+                cardsFor(artId).forEach(function (el) { setWatchState(el, false); });
+                applyFilters();
+                return;
+              }
+              cardsFor(artId).forEach(function (el) { setWatchState(el, true); });
+              applyFilters();
             })
             .catch(function () {
               if (button) button.disabled = false;
               actionForm.submit();
             });
         });
-      });
+      }
+
+      document.querySelectorAll("form[data-action]").forEach(bindActionForm);
 
       Promise.all([
         fetch("ignore.php", { credentials: "same-origin", cache: "no-store" })
@@ -374,24 +405,13 @@
             var artId = el.getAttribute("data-art-id");
             if (ignored.has(artId)) {
               el.classList.add("is-ignored");
-              el.hidden = true;
+              el.hidden = false;
+              ensureUnignoreForm(el);
               return;
             }
-            if (watched.has(artId)) {
-              el.classList.add("is-watched");
-              el.setAttribute("data-watched", "1");
-              var h3 = el.querySelector("h3");
-              if (h3 && !h3.querySelector(".pill.watch")) {
-                var pill = document.createElement("span");
-                pill.className = "pill watch";
-                pill.textContent = "beobachtet";
-                h3.appendChild(document.createTextNode(" "));
-                h3.appendChild(pill);
-              }
-              var watchForm = el.querySelector('form[data-action="watch"]');
-              if (watchForm) watchForm.remove();
-            }
+            if (watched.has(artId)) setWatchState(el, true);
           });
+          updateIgnoredDrawer();
           applyFilters();
         })
         .catch(function (err) {

@@ -50,7 +50,7 @@ python -m scripts.smoke_test
 Wie Jobboard: **GHA synct → statisches HTML → SFTP**. Kein FastAPI auf dem Host.
 Coupon-Activate nur lokal / in der Lidl-App.
 
-**Remote Ignore / Watch:** Buttons → `ignore.php` / `watch.php` unter `private/`. Ignore blendet per JS sofort aus (CSS `is-ignored`); Deploy entfernt die Cards aus dem HTML-Snapshot. Watch: dauerhaft matchen (auch ohne Kauf in 6 Monaten) und nach oben sortieren.
+**Remote Ignore / Watch:** SVG-Icon-Buttons → `ignore.php` / `watch.php` (`private/`). Add/Remove; Ignorierte in aufklappbarer Liste. Watch: dauerhaft matchen + oben priorisieren. Sync-Zeit in Europe/Berlin.
 
 **Stats:** `/stats` lokal bzw. `stats.html` remote — Ausgaben, Belege, Ø-Warenkorb, Monatsverlauf, Top-Produkte, Filialen.
 

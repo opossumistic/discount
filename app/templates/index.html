@@ -6,7 +6,7 @@
     <div><span class="n">{{ product_count }}</span> Produkte</div>
     <div><span class="n">{{ coupon_count }}</span> Coupons</div>
     <div><span class="n">{{ leaflet_count }}</span> Filialangebote</div>
-    <div><span class="n">{{ matches|length }}</span> Matches</div>
+    <div><span class="n">{{ matches|length }}</span> Angebote</div>
   </div>
 
   <form class="sync" method="post" action="/sync">
@@ -21,7 +21,7 @@
   </form>
 
   <div class="meta">
-    <p>Letzter Sync: <strong>{{ last_sync or "noch nie" }}</strong></p>
+    <p>Letzter Sync: <strong>{{ last_sync|de_datetime if last_sync else "noch nie" }}</strong></p>
     <p>Refresh-Token: <strong>{% if has_token %}vorhanden{% else %}fehlt — Coupons/Belege brauchen Auth{% endif %}</strong></p>
   </div>
 
@@ -62,7 +62,7 @@
 
 {% if not matches %}
 <section class="panel empty">
-  <p>Keine Matches. Zuerst <strong>Sync</strong> ausführen{% if not has_token %} (und Refresh-Token setzen){% endif %}.</p>
+  <p>Keine Angebote. Zuerst <strong>Sync</strong> ausführen{% if not has_token %} (und Refresh-Token setzen){% endif %}.</p>
 </section>
 {% else %}
 
@@ -71,81 +71,9 @@
   <h2>{{ "Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
   <div class="match-list">
     {% for row in rows %}
-    <article class="match band-{{ row.band }}">
-      <div class="score">
-        <span class="value">{{ '%.0f'|format(row.score) }}</span>
-        <span class="band">{{ row.band }}</span>
-      </div>
-      <div class="body">
-        <div class="pair">
-          <div>
-            <p class="label">Gekauft</p>
-            <h3>
-              {{ row.product_name }}
-              {% if row.watched %}<span class="pill watch">beobachtet</span>{% endif %}
-            </h3>
-            <p class="muted">
-              {{ row.buy_count }}× gekauft · zuletzt {{ row.last_bought[:10] if row.last_bought else "?" }}
-              {% if row.last_price is not none %} · letzter Preis {{ '%.2f'|format(row.last_price) }} €{% endif %}
-              {% if row.min_price is not none %} · günstigster {{ '%.2f'|format(row.min_price) }} €{% endif %}
-              · {{ row.art_id }}
-            </p>
-          </div>
-          <div>
-            <p class="label">Angebot</p>
-            <h3>
-              {% if row.url %}
-              <a class="offer-link" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}</a>
-              {% else %}
-              {% if row.brand %}<span class="brand">{{ row.brand }}</span> {% endif %}{{ row.offer_title }}
-              {% endif %}
-            </h3>
-            <p class="muted">{{ row.description or "" }}</p>
-            <p class="savings">
-              {% if row.savings_amount is not none %}
-                −{{ '%.2f'|format(row.savings_amount) }} €
-              {% endif %}
-              {% if row.savings_pct is not none %}
-                <span class="pct">−{{ '%.0f'|format(row.savings_pct) }}%</span>
-              {% endif %}
-              {% if row.savings_amount is none and row.savings_pct is none %}
-                <span class="muted">Ersparnis unbekannt</span>
-              {% endif %}
-            </p>
-            <p class="muted">
-              {% if row.campaign %}{{ row.campaign }} · {% endif %}
-              {% if row.section %}{{ row.section }} · {% endif %}
-              {% if row.valid_from or row.valid_to %}{{ row.valid_from[:10] if row.valid_from else "?" }} – {{ row.valid_to[:10] if row.valid_to else "?" }}{% endif %}
-            </p>
-          </div>
-        </div>
-        <p class="reason">Match: {{ row.reason }}</p>
-        <div class="actions">
-          {% if row.source == "coupon" %}
-            {% if row.is_activated %}
-              <span class="pill on">aktiviert</span>
-            {% else %}
-              <form method="post" action="/activate/{{ row.offer_id }}">
-                <button type="submit">Coupon freischalten</button>
-              </form>
-            {% endif %}
-          {% else %}
-            <span class="pill">Filiale · kein Activate nötig</span>
-          {% endif %}
-          {% if not row.watched %}
-          <form method="post" action="/watch/{{ row.art_id }}">
-            <button type="submit" class="ghost">Dauerhaft beobachten</button>
-          </form>
-          {% endif %}
-          <form method="post" action="/ignore/{{ row.art_id }}">
-            <button type="submit" class="ghost">Produkt ignorieren</button>
-          </form>
-        </div>
-      </div>
-      {% if row.image %}
-      <img class="thumb" src="{{ row.image }}" alt="" loading="lazy">
-      {% endif %}
-    </article>
+    {% with mode='local' %}
+    {% include "_match_card.html" %}
+    {% endwith %}
     {% endfor %}
   </div>
 </section>

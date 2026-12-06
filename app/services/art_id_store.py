@@ -36,6 +36,18 @@ class ArtIdStore:
             current.add(art_id)
             self._write_unlocked(current)
 
+    def remove(self, art_id: str) -> bool:
+        art_id = art_id.strip()
+        if not art_id:
+            return False
+        with self._lock:
+            current = self._read_unlocked()
+            if art_id not in current:
+                return False
+            current.discard(art_id)
+            self._write_unlocked(current)
+            return True
+
     def merge_from(self, other: Path) -> int:
         if not other.exists():
             return 0

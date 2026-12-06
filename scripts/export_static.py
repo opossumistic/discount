@@ -20,6 +20,7 @@ from app.services.art_id_store import ArtIdStore
 from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
+from app.template_filters import register_filters
 
 
 def main() -> int:
@@ -64,6 +65,7 @@ def main() -> int:
         loader=FileSystemLoader(str(ROOT / "app" / "templates")),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    register_filters(env)
     common = {
         "last_sync": last_sync,
         "store_id": store_id,

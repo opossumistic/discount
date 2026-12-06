@@ -172,56 +172,177 @@ button.ghost {
 
 .match {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 1rem;
-  padding: 0.9rem;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: #fff;
 }
 
 /* Author display:grid beats UA [hidden] without !important — must win. */
-.match[hidden],
-.match.is-ignored {
+.match[hidden] {
   display: none !important;
 }
 
-.score {
-  width: 4.5rem;
-  text-align: center;
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+/* Ignored cards leave the main lists but stay visible in #ignored-list. */
+section.match-section .match.is-ignored {
+  display: none !important;
 }
 
-.score .value {
-  display: block;
-  font-size: 1.6rem;
-  font-weight: 700;
+.match .body {
+  min-width: 0;
 }
 
-.band-high .score .value { color: var(--high); }
-.band-medium .score .value { color: var(--medium); }
-.band-low .score .value { color: var(--low); }
-
-.score .band {
-  text-transform: uppercase;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.pair {
+.match-head {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.45rem 0.55rem;
+  align-items: start;
 }
 
-.label {
+.product-title {
   margin: 0;
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--muted);
+  font-size: 1.08rem;
+  line-height: 1.25;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: baseline;
+}
+
+.score-pill {
   font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
+  background: #eef3f9;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  align-self: center;
+}
+
+.score-pill .value { font-size: 0.85rem; }
+.band-high .score-pill .value { color: var(--high); }
+.band-medium .score-pill .value { color: var(--medium); }
+.band-low .score-pill .value { color: var(--low); }
+
+.score-pill .band {
+  margin-left: 0.2rem;
+  text-transform: uppercase;
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.icon-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.icon-actions form {
+  margin: 0;
+}
+
+.icon-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  display: block;
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+  background: #eef3f9;
+}
+
+.icon-btn.active {
+  border-color: #e6b800;
+  background: #fff8e1;
+  color: #8a5a00;
+}
+
+.icon-btn.danger:hover {
+  border-color: var(--err);
+  background: #f8e6e6;
+  color: var(--err);
+}
+
+.offer-line {
+  margin: 0.35rem 0 0.45rem;
+  font-size: 0.95rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  align-items: baseline;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+.buy-stats {
+  width: auto;
+  border-collapse: collapse;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.buy-stats th,
+.buy-stats td {
+  padding: 0.15rem 0.65rem 0.15rem 0;
+  text-align: left;
+  font-weight: 500;
+}
+
+.buy-stats th {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.buy-stats td {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.match-details {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+.match-details summary {
+  cursor: pointer;
+  user-select: none;
+  color: var(--accent);
+  font-weight: 600;
+  list-style: none;
+}
+
+.match-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.match-details p {
+  margin: 0.35rem 0 0;
 }
 
 .muted, .reason {
@@ -235,14 +356,14 @@ button.ghost {
 }
 
 .savings {
-  margin: 0.25rem 0 0;
   font-family: "Avenir Next", "Segoe UI", sans-serif;
   font-weight: 700;
   color: var(--ok);
+  white-space: nowrap;
 }
 
 .savings .pct {
-  margin-left: 0.4rem;
+  margin-left: 0.25rem;
   font-weight: 600;
   color: var(--accent);
 }
@@ -293,10 +414,10 @@ a.offer-link:hover {
 }
 
 .thumb {
-  width: 88px;
-  height: 88px;
+  width: 56px;
+  height: 56px;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #f7f3ea;
 }
 
@@ -402,12 +523,16 @@ a.offer-link:hover {
 
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .match { grid-template-columns: 1fr; }
-  .pair { grid-template-columns: 1fr; }
+  .match { grid-template-columns: 48px 1fr; gap: 0.55rem; }
+  .match-head { grid-template-columns: 1fr auto; }
+  .score-pill { grid-column: 1; justify-self: start; }
+  .icon-actions { grid-column: 2; grid-row: 1 / span 2; }
   .top { flex-direction: column; align-items: start; }
   .store { text-align: left; }
-  .thumb { width: 72px; height: 72px; }
+  .thumb { width: 48px; height: 48px; }
   .month-row { grid-template-columns: 1fr; gap: 0.25rem; }
   .rank-list li { grid-template-columns: 1.5rem 1fr; }
   .rank-meta { grid-column: 2; text-align: left; }
+  .buy-stats th,
+  .buy-stats td { padding-right: 0.45rem; }
 }
