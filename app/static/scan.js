@@ -96,24 +96,48 @@
     return state.catalog.products.find(function (p) { return p.art_id === artId; }) || null;
   }
 
-  function rankProducts(off) {
+  function buildProductQueries(off, extraName) {
     var queries = [];
+    function add(q) {
+      q = String(q || "").trim();
+      if (!q) return;
+      if (queries.indexOf(q) === -1) queries.push(q);
+      var core = coreQuery(q);
+      if (core && queries.indexOf(core) === -1) queries.push(core);
+    }
     var full = String((off && (off.query || off.name)) || "").trim();
     var nameOnly = String((off && off.name) || "").trim();
-    var core = coreQuery(full);
-    if (full) queries.push(full);
-    if (nameOnly && nameOnly !== full) queries.push(nameOnly);
-    if (core && core !== full && core !== nameOnly) queries.push(core);
+    add(full);
+    add(nameOnly);
+    add(extraName);
+    return queries;
+  }
+
+  function scoreProductAgainstQueries(product, queries) {
+    var hay = (product.normalized_name || product.name || "") + " " + (product.name || "");
+    var score = 0;
+    queries.forEach(function (q) {
+      score = Math.max(score, tokenSetRatio(q, hay));
+    });
+    return score;
+  }
+
+  function priceAsc(a, b) {
+    var pa = a == null ? null : Number(a);
+    var pb = b == null ? null : Number(b);
+    if (pa == null && pb == null) return 0;
+    if (pa == null) return 1;
+    if (pb == null) return -1;
+    return pa - pb;
+  }
+
+  function rankProducts(off) {
+    var queries = buildProductQueries(off, null);
     if (!queries.length) return [];
 
     return state.catalog.products
       .map(function (p) {
-        var hay = (p.normalized_name || p.name || "") + " " + (p.name || "");
-        var score = 0;
-        queries.forEach(function (q) {
-          score = Math.max(score, tokenSetRatio(q, hay));
-        });
-        return { product: p, score: score };
+        return { product: p, score: scoreProductAgainstQueries(p, queries) };
       })
       .filter(function (x) { return x.score > 0; })
       .sort(function (a, b) {
@@ -121,6 +145,29 @@
         return (b.product.buy_count || 0) - (a.product.buy_count || 0);
       })
       .slice(0, 3);
+  }
+
+  /** Other bought products in the same “family” (e.g. other milks), cheapest last-price first. */
+  function relatedHistoryProducts(product, offQuery, limit) {
+    var queries = buildProductQueries(
+      offQuery ? { query: offQuery } : null,
+      product && product.name
+    );
+    if (!queries.length) return [];
+    var exclude = product ? String(product.art_id) : "";
+    return state.catalog.products
+      .filter(function (p) { return String(p.art_id) !== exclude; })
+      .map(function (p) {
+        return { product: p, score: scoreProductAgainstQueries(p, queries) };
+      })
+      .filter(function (x) { return x.score >= 55; })
+      .sort(function (a, b) {
+        var byPrice = priceAsc(a.product.last_price, b.product.last_price);
+        if (byPrice !== 0) return byPrice;
+        if (b.score !== a.score) return b.score - a.score;
+        return (b.product.buy_count || 0) - (a.product.buy_count || 0);
+      })
+      .slice(0, limit || 4);
   }
 
   function offerQueries(product, offQuery) {
@@ -162,16 +209,32 @@
       out.push({ offer: o, score: score, kind: exact ? "exact" : "fuzzy" });
     });
     out.sort(function (a, b) {
+      // Price ascending first; exact ties before fuzzy; then score.
+      var byPrice = priceAsc(a.offer.offer_price, b.offer.offer_price);
+      if (byPrice !== 0) return byPrice;
       if (a.kind !== b.kind) return a.kind === "exact" ? -1 : 1;
-      if (b.score !== a.score) return b.score - a.score;
-      var pa = a.offer.offer_price;
-      var pb = b.offer.offer_price;
-      if (pa == null && pb == null) return 0;
-      if (pa == null) return 1;
-      if (pb == null) return -1;
-      return pa - pb;
+      return b.score - a.score;
     });
     return out.slice(0, 12);
+  }
+
+  function renderProductBlock(product, heading, offQuery) {
+    var html = "<section class=\"panel scan-result-panel\">";
+    html += "<h2>" + escapeHtml(heading || product.name) + "</h2>";
+    html += "<p class=\"sync-stamp\">" + escapeHtml(product.name) + "</p>";
+    html += "<table class=\"buy-stats\"><thead><tr><th>×</th><th>Zuletzt</th><th>Letzter €</th><th>Min €</th></tr></thead><tbody><tr>";
+    html += "<td>" + (product.buy_count || 0) + "</td>";
+    html += "<td>" + escapeHtml((product.last_bought || "").slice(0, 10)) + "</td>";
+    html += "<td>" + money(product.last_price).replace(" €", "") + "</td>";
+    html += "<td>" + money(product.min_price).replace(" €", "") + "</td>";
+    html += "</tr></tbody></table>";
+    var offers = offersForScan(product, offQuery);
+    if (!offers.length) {
+      html += "<p class=\"muted\">Kein aktuelles Angebot.</p>";
+    } else {
+      html += "<div class=\"match-list\">" + offers.map(renderOfferRow).join("") + "</div>";
+    }
+    return html + "</section>";
   }
 
   function renderOffersSection(title, items, emptyMsg) {
@@ -255,6 +318,7 @@
   function showProductResult(product, meta) {
     var offQuery = meta && meta.offQuery;
     var offers = offersForScan(product, offQuery);
+    var alts = relatedHistoryProducts(product, offQuery, 4);
     var html = "";
     html += "<section class=\"panel scan-result-panel\">";
     html += "<h2>" + escapeHtml(product.name) + "</h2>";
@@ -272,17 +336,30 @@
     html += "</tr></tbody></table></section>";
 
     html += renderOffersSection(
-      "Angebote (Produkt + ähnliche)",
+      "Angebote (günstig zuerst)",
       offers,
       "Kein aktuelles Coupon/Leaflet zu diesem Scan."
     );
+
+    if (alts.length) {
+      html += "<section class=\"panel scan-result-panel\"><h2>Alternativprodukte</h2>";
+      html += "<p class=\"muted\">Andere Käufe derselben Produktfamilie, sortiert nach letztem Preis.</p></section>";
+      alts.forEach(function (item) {
+        // Only that product's offers — family-wide deals already listed above.
+        html += renderProductBlock(item.product, "Alternative", null);
+      });
+    }
 
     if (els.results) els.results.innerHTML = html;
     if (els.confirm) {
       els.confirm.hidden = true;
       els.confirm.innerHTML = "";
     }
-    finishIdle("Kauf: " + product.name + " · " + offers.length + " Angebot(e)", false);
+    finishIdle(
+      "Kauf: " + product.name + " · " + offers.length + " Angebot(e)" +
+        (alts.length ? " · " + alts.length + " Alternative(n)" : ""),
+      false
+    );
   }
 
   function showConfirm(ean, off, candidates) {
