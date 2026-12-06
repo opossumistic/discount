@@ -123,24 +123,47 @@
       .slice(0, 3);
   }
 
-  function offersForProduct(product) {
-    var artId = String(product.art_id);
-    var name = product.name || "";
-    var exact = [];
-    var fuzzy = [];
+  function offerQueries(product, offQuery) {
+    var qs = [];
+    function add(q) {
+      q = String(q || "").trim();
+      if (!q) return;
+      if (qs.indexOf(q) === -1) qs.push(q);
+      var core = coreQuery(q);
+      if (core && qs.indexOf(core) === -1) qs.push(core);
+    }
+    if (product) add(product.name);
+    add(offQuery);
+    return qs;
+  }
+
+  /**
+   * Current coupon/leaflet hits for scanned product + OFF name (e.g. all "Gouda" deals).
+   * Exact = offer.product_ids contains chosen art_id.
+   */
+  function offersForScan(product, offQuery) {
+    var artId = product ? String(product.art_id) : "";
+    var queries = offerQueries(product, offQuery);
+    if (!queries.length) return [];
+    var out = [];
     state.catalog.offers.forEach(function (o) {
       var ids = o.product_ids || [];
-      if (ids.indexOf(artId) !== -1) {
-        exact.push({ offer: o, score: 100, kind: "exact" });
-        return;
-      }
       var title = ((o.brand || "") + " " + (o.title || "")).trim();
-      var score = tokenSetRatio(name, title);
-      if (score >= 55) {
-        fuzzy.push({ offer: o, score: score, kind: "fuzzy" });
+      var score = 0;
+      var exact = artId && ids.indexOf(artId) !== -1;
+      if (exact) {
+        score = 100;
+      } else {
+        queries.forEach(function (q) {
+          score = Math.max(score, tokenSetRatio(q, title));
+        });
       }
+      if (!exact && score < 55) return;
+      out.push({ offer: o, score: score, kind: exact ? "exact" : "fuzzy" });
     });
-    exact.sort(function (a, b) {
+    out.sort(function (a, b) {
+      if (a.kind !== b.kind) return a.kind === "exact" ? -1 : 1;
+      if (b.score !== a.score) return b.score - a.score;
       var pa = a.offer.offer_price;
       var pb = b.offer.offer_price;
       if (pa == null && pb == null) return 0;
@@ -148,34 +171,17 @@
       if (pb == null) return -1;
       return pa - pb;
     });
-    fuzzy.sort(function (a, b) { return b.score - a.score; });
-    return exact.concat(fuzzy).slice(0, 8);
+    return out.slice(0, 12);
   }
 
-  function alternativeOffers(product, primaryKeys) {
-    var last = product.last_price;
-    var name = product.name || "";
-    var out = [];
-    state.catalog.offers.forEach(function (o) {
-      var key = o.source + ":" + o.external_id;
-      if (primaryKeys[key]) return;
-      var title = ((o.brand || "") + " " + (o.title || "")).trim();
-      var score = tokenSetRatio(name, title);
-      if (score < 55) return;
-      if (o.offer_price != null) {
-        if (last != null && Number(o.offer_price) >= Number(last)) return;
-      }
-      out.push({ offer: o, score: score, kind: "fuzzy" });
-    });
-    out.sort(function (a, b) {
-      var pa = a.offer.offer_price;
-      var pb = b.offer.offer_price;
-      if (pa == null && pb == null) return b.score - a.score;
-      if (pa == null) return 1;
-      if (pb == null) return -1;
-      return Number(pa) - Number(pb);
-    });
-    return out.slice(0, 5);
+  function renderOffersSection(title, items, emptyMsg) {
+    var html = "<section class=\"panel scan-result-panel\"><h2>" + escapeHtml(title) + "</h2>";
+    if (!items.length) {
+      html += "<p class=\"muted\">" + escapeHtml(emptyMsg) + "</p>";
+    } else {
+      html += "<div class=\"match-list\">" + items.map(renderOfferRow).join("") + "</div>";
+    }
+    return html + "</section>";
   }
 
   function escapeHtml(s) {
@@ -227,26 +233,34 @@
     html += "</p>";
     html += "<p class=\"muted\">" + escapeHtml(reason || "Artikel ist nicht in deiner Lidl-Plus-Historie (oder Non‑Lidl).") + "</p>";
     html += "</section>";
+    var offers = offersForScan(null, off && off.query);
+    html += renderOffersSection(
+      "Aktuelle Angebote",
+      offers,
+      "Keine passenden Coupons/Leaflet zu diesem Scan."
+    );
     if (els.results) els.results.innerHTML = html;
     if (els.confirm) {
       els.confirm.hidden = true;
       els.confirm.innerHTML = "";
     }
-    finishIdle("Kein Historie-Treffer — erneut scannen oder schließen.", true);
+    finishIdle(
+      offers.length
+        ? "Keine Historie — " + offers.length + " Angebot(e) zum Scan."
+        : "Kein Historie-Treffer — erneut scannen oder schließen.",
+      !offers.length
+    );
   }
 
   function showProductResult(product, meta) {
-    var matches = offersForProduct(product);
-    var primaryKeys = {};
-    matches.forEach(function (m) {
-      primaryKeys[m.offer.source + ":" + m.offer.external_id] = true;
-    });
-    var alts = alternativeOffers(product, primaryKeys);
+    var offQuery = meta && meta.offQuery;
+    var offers = offersForScan(product, offQuery);
     var html = "";
     html += "<section class=\"panel scan-result-panel\">";
     html += "<h2>" + escapeHtml(product.name) + "</h2>";
-    if (meta && meta.offQuery) {
-      html += "<p class=\"sync-stamp\">OFF: " + escapeHtml(meta.offQuery) + " · EAN " + escapeHtml(meta.ean || "") + "</p>";
+    html += "<p class=\"sync-stamp\">Dein Kauf</p>";
+    if (offQuery) {
+      html += "<p class=\"sync-stamp\">OFF: " + escapeHtml(offQuery) + " · EAN " + escapeHtml(meta.ean || "") + "</p>";
     } else if (meta && meta.ean) {
       html += "<p class=\"sync-stamp\">EAN " + escapeHtml(meta.ean) + " (gespeichert)</p>";
     }
@@ -257,28 +271,18 @@
     html += "<td>" + money(product.min_price).replace(" €", "") + "</td>";
     html += "</tr></tbody></table></section>";
 
-    html += "<section class=\"panel scan-result-panel\"><h2>Angebote</h2>";
-    if (!matches.length) {
-      html += "<p class=\"muted\">Kein aktuelles Angebot für dieses Produkt.</p>";
-    } else {
-      html += "<div class=\"match-list\">" + matches.map(renderOfferRow).join("") + "</div>";
-    }
-    html += "</section>";
-
-    if (alts.length) {
-      html += "<section class=\"panel scan-result-panel\"><h2>Günstigere Alternativen</h2>";
-      html += "<div class=\"match-list\">" + alts.map(renderOfferRow).join("") + "</div></section>";
-    }
+    html += renderOffersSection(
+      "Angebote (Produkt + ähnliche)",
+      offers,
+      "Kein aktuelles Coupon/Leaflet zu diesem Scan."
+    );
 
     if (els.results) els.results.innerHTML = html;
     if (els.confirm) {
       els.confirm.hidden = true;
       els.confirm.innerHTML = "";
     }
-    finishIdle(
-      meta && meta.ean ? "Bekannter Code → " + product.name : "Zuordnung: " + product.name,
-      false
-    );
+    finishIdle("Kauf: " + product.name + " · " + offers.length + " Angebot(e)", false);
   }
 
   function showConfirm(ean, off, candidates) {
@@ -379,7 +383,15 @@
     if (mapped) {
       var product = findProduct(mapped);
       if (product) {
+        // Show Kauf immediately; enrich offers with OFF name when available.
         showProductResult(product, { ean: ean });
+        lookupOff(ean)
+          .then(function (off) {
+            if (off && off.ok && off.query) {
+              showProductResult(product, { ean: ean, offQuery: off.query });
+            }
+          })
+          .catch(function () {});
         return;
       }
     }
