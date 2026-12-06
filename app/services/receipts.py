@@ -16,19 +16,39 @@ def parse_money(value: Any) -> str | None:
 
 
 def parse_unit_price(value: Any) -> float | None:
-    """Parse Lidl unit prices like '1,99' / '1.99' into float euros."""
+    """Parse Lidl unit prices like '1,99' / '1.99' into float euros (≥ 0)."""
+    amount = parse_signed_money(value)
+    if amount is None or amount < 0:
+        return None
+    return amount
+
+
+def parse_signed_money(value: Any) -> float | None:
+    """Parse money amounts; negatives allowed (Preisvorteil / Rabatt)."""
     if value is None:
         return None
-    text = str(value).strip().replace("€", "").replace(" ", "").replace(",", ".")
+    text = (
+        str(value)
+        .strip()
+        .replace("€", "")
+        .replace(" ", "")
+        .replace("−", "-")  # unicode minus
+        .replace(",", ".")
+    )
     if not text:
         return None
     try:
-        amount = float(text)
+        return float(text)
     except ValueError:
         return None
-    if amount < 0:
-        return None
-    return amount
+
+
+def parse_quantity(value: Any) -> float:
+    """Parse receipt quantity; default 1. Weight like '0,492' supported."""
+    amount = parse_signed_money(value)
+    if amount is None or amount == 0:
+        return 1.0
+    return abs(amount)
 
 
 def parse_receipt_items(receipt: dict[str, Any]) -> list[dict[str, Any]]:
@@ -47,12 +67,18 @@ def _from_items_line(item: dict[str, Any]) -> dict[str, Any]:
     name = html.unescape(str(item.get("name") or "")).strip()
     art_id = normalize_art_id(item.get("codeInput"))
     quantity = item.get("quantity") or "1"
+    unit = parse_money(item.get("currentUnitPrice"))
+    # Some payloads expose a discounted unit; prefer paid/current when present.
+    for key in ("discountedUnitPrice", "paidUnitPrice", "finalUnitPrice"):
+        if item.get(key) not in (None, ""):
+            unit = parse_money(item.get(key))
+            break
     return {
         "art_id": art_id or normalize_name(name) or name,
         "name": name,
         "normalized_name": normalize_name(name),
         "quantity": str(quantity),
-        "unit_price": parse_money(item.get("currentUnitPrice")),
+        "unit_price": unit,
         "is_weight": bool(item.get("isWeight")),
     }
 
@@ -72,23 +98,25 @@ def _from_html(raw_html: str) -> list[dict[str, Any]]:
     Lidl repeats many <span class="article"> nodes per logical line (name, blanks,
     tax, totals). We collapse by purchase_list_line_* id and keep only the main
     product row (description appears as visible text), using data-unit-price as
-    Stückpreis — never the line total (e.g. qty 2 × 0,79 → unit 0,79, total 1,58).
+    list unit price. Following non-article lines (Preisvorteil, Lidl Plus Rabatt,
+    RABATT …) with a negative amount are applied to the previous item so
+    unit_price becomes the effective paid Stückpreis.
     """
     soup = BeautifulSoup(raw_html, "lxml")
     by_line: dict[str, dict[str, Any]] = {}
     order: list[str] = []
 
-    for span in soup.select("span.article"):
+    for span in soup.select("[id^=purchase_list_line_]"):
+        line_id = span.get("id") or ""
+        if not line_id:
+            continue
         art_raw = span.get("data-art-id")
         desc = html.unescape(span.get("data-art-description") or "").strip()
-        if not art_raw and not desc:
-            continue
-        line_id = span.get("id") or f"anon:{art_raw}:{desc}:{len(by_line)}"
         text = span.get_text(" ", strip=True)
         entry = by_line.get(line_id)
         if entry is None:
             entry = {
-                "art_id": normalize_art_id(art_raw),
+                "art_id": normalize_art_id(art_raw) if art_raw else None,
                 "name": desc,
                 "quantity": span.get("data-art-quantity") or "1",
                 "unit_price": parse_money(span.get("data-unit-price")),
@@ -98,7 +126,6 @@ def _from_html(raw_html: str) -> list[dict[str, Any]]:
             order.append(line_id)
         if text:
             entry["texts"].append(text)
-        # Prefer attrs from the named span when present.
         if desc and text == desc:
             entry["name"] = desc
             entry["art_id"] = normalize_art_id(art_raw) or entry["art_id"]
@@ -110,32 +137,63 @@ def _from_html(raw_html: str) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for line_id in order:
         entry = by_line[line_id]
-        name = entry["name"]
         texts = entry["texts"]
-        if not name:
+        name = entry["name"]
+
+        discount = _line_discount_amount(texts)
+        if discount is not None and not entry["art_id"]:
+            if items:
+                _apply_line_discount(items[-1], discount)
+            continue
+
+        if not name or not entry["art_id"]:
             continue
         if name not in texts:
-            # Detail/weight continuation line (kg x / EUR/kg), not a purchase.
             continue
         if _WEIGHT_MARKERS.intersection(texts):
             continue
-        art_id = entry["art_id"] or normalize_name(name) or name
+
         items.append(
             {
-                "art_id": art_id,
+                "art_id": entry["art_id"] or normalize_name(name) or name,
                 "name": name,
                 "normalized_name": normalize_name(name),
                 "quantity": str(entry["quantity"] or "1"),
                 "unit_price": entry["unit_price"],
-                "is_weight": bool(entry.get("quantity") and "," in str(entry["quantity"])),
+                "is_weight": bool(
+                    entry.get("quantity") and "," in str(entry["quantity"])
+                ),
             }
         )
 
     if items:
         return items
 
-    # Last-resort regex path: still collapse duplicate opening tags by id.
     return _from_html_regex_fallback(raw_html)
+
+
+def _line_discount_amount(texts: list[str]) -> float | None:
+    """Return negative € amount from a rabatt/preisvorteil line, else None."""
+    amount: float | None = None
+    for text in texts:
+        signed = parse_signed_money(text)
+        if signed is not None and signed < 0:
+            amount = signed if amount is None else amount + signed
+    return amount
+
+
+def _apply_line_discount(item: dict[str, Any], discount_total: float) -> None:
+    """Fold a line discount into unit_price (discount_total is negative)."""
+    unit = parse_unit_price(item.get("unit_price"))
+    if unit is None:
+        return
+    qty = parse_quantity(item.get("quantity"))
+    effective = round(unit + (discount_total / qty), 2)
+    if effective < 0:
+        effective = 0.0
+    item["list_unit_price"] = item.get("unit_price")
+    item["line_discount"] = discount_total
+    item["unit_price"] = f"{effective:.2f}".replace(".", ",")
 
 
 def _from_html_regex_fallback(raw_html: str) -> list[dict[str, Any]]:
