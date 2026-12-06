@@ -116,36 +116,6 @@ jobs:
           echo "path=${REMOTE}" >> "$GITHUB_OUTPUT"
           echo "SFTP remote_path → ${REMOTE} (folder must already exist; sftp_only skips mkdir)"
 
-      # Probe with the same sshpass flags as wlixcc entrypoint (auth works there).
-      - name: Debug SFTP paths
-        env:
-          SFTP_HOST: ${{ secrets.SFTP_HOST }}
-          SFTP_PORT: ${{ secrets.SFTP_PORT }}
-          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
-          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
-          REMOTE_PATH: ${{ steps.sftp.outputs.path }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass
-          echo "::group::Local export"
-          ls -la site/
-          echo "Will upload contents of site/ → ${REMOTE_PATH}/"
-          echo "Equivalent wlixcc put after rsync filter: put -r ../filtered_upload/* ${REMOTE_PATH}"
-          echo "::endgroup::"
-          printf '%s\n' \
-            "pwd" \
-            "ls" \
-            "ls public_html" \
-            "ls ${REMOTE_PATH}" \
-            "bye" > /tmp/sftp-debug.txt
-          echo "::group::Remote listing"
-          sshpass -e sftp -oBatchMode=no -b /tmp/sftp-debug.txt \
-            -P "${SFTP_PORT:-22}" \
-            -oStrictHostKeyChecking=no \
-            "${SFTP_USERNAME}@${SFTP_HOST}"
-          echo "::endgroup::"
-
       # Jobboard sets rsyncArgs → action uploads filtered_upload/* into remote_path.
       # Without that, `put -r ./site remote` becomes remote/site and realpath fails.
       - name: Deploy via SFTP
