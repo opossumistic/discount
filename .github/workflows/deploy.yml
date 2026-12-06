@@ -83,6 +83,15 @@ jobs:
           LIDL_DATABASE_PATH: data/discount.db
         run: python -m scripts.export_static
 
+      # put -r ./site remote/discount would create remote/discount/site/.
+      # Upload a folder named "discount" into the parent www-user dir instead.
+      - name: Stage upload folder
+        run: |
+          set -euo pipefail
+          rm -rf upload
+          mkdir -p upload/discount
+          cp site/index.html site/style.css upload/discount/
+
       - name: Deploy via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
@@ -91,6 +100,7 @@ jobs:
           username: ${{ secrets.SFTP_USERNAME }}
           password: ${{ secrets.SFTP_PASSWORD }}
           ssh_private_key: ""
-          local_path: ./site/*
+          local_path: ./upload/discount
           remote_path: ${{ secrets.SFTP_REMOTE_PATH }}
           sftp_only: true
+          delete_remote_files: false
