@@ -13,14 +13,34 @@ if str(ROOT) not in sys.path:
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+import json
+
 from app.config import get_settings
 from app.db import db_session, get_meta, init_db
-from app.queries import query_matches
+from app.queries import query_coupons, query_matches
 from app.services.art_id_store import ArtIdStore
+from app.services.offer_links import coupon_app_url
 from app.services.purchase_stats import build_purchase_stats
 from app.services.sync import SyncService
 from app.services.token_store import TokenStore
 from app.template_filters import register_filters
+
+
+def _refresh_coupon_urls(conn) -> int:
+    """Rewrite coupon URLs to Lidl Plus detail links from stored raw_json."""
+    updated = 0
+    rows = conn.execute(
+        "SELECT id, raw_json FROM offers WHERE source = 'coupon'"
+    ).fetchall()
+    for row in rows:
+        try:
+            raw = json.loads(row["raw_json"])
+        except json.JSONDecodeError:
+            continue
+        url = coupon_app_url(raw if isinstance(raw, dict) else None)
+        conn.execute("UPDATE offers SET url = ? WHERE id = ?", (url, row["id"]))
+        updated += 1
+    return updated
 
 
 def main() -> int:
@@ -37,6 +57,7 @@ def main() -> int:
 
     with db_session(settings.database_path) as conn:
         sync.refresh_prices_from_stored_receipts(conn)
+        _refresh_coupon_urls(conn)
         matches = query_matches(
             conn,
             source=None,
@@ -44,15 +65,14 @@ def main() -> int:
             inactive_only=False,
             sort="frequency",
         )
+        coupons = query_coupons(conn)
         stats = build_purchase_stats(conn)
         last_sync = get_meta(conn, "last_sync")
         store_id = get_meta(conn, "store_id", settings.store_id)
         product_count = conn.execute(
             "SELECT COUNT(*) AS c FROM products WHERE ignored = 0"
         ).fetchone()["c"]
-        coupon_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM offers WHERE source = 'coupon'"
-        ).fetchone()["c"]
+        coupon_count = len(coupons)
         leaflet_count = conn.execute(
             "SELECT COUNT(*) AS c FROM offers WHERE source = 'leaflet'"
         ).fetchone()["c"]
@@ -73,6 +93,7 @@ def main() -> int:
     }
     index_html = env.get_template("static.html").render(
         matches=matches,
+        coupons=coupons,
         grouped=grouped,
         product_count=product_count,
         coupon_count=coupon_count,
@@ -95,7 +116,8 @@ def main() -> int:
     # Do not ship ignore/watch lists — live files on the host must survive deploys.
 
     print(
-        f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
+        f"Wrote {out_dir / 'index.html'} "
+        f"({len(matches)} matches, {len(coupons)} coupons), "
         f"{out_dir / 'stats.html'}, ignore.php, watch.php"
     )
     return 0

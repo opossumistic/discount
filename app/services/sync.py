@@ -309,6 +309,12 @@ class SyncService:
         return kept, len(product_agg)
 
     def _sync_coupons(self, conn, lidl: LidlClient, store_id: str) -> int:
+        conn.execute(
+            """
+            DELETE FROM matches
+            WHERE offer_id IN (SELECT id FROM offers WHERE source = 'coupon')
+            """
+        )
         conn.execute("DELETE FROM offers WHERE source = 'coupon'")
         coupons = lidl.list_instore_coupons()
         count = 0
@@ -376,6 +382,12 @@ class SyncService:
         return count
 
     def _sync_leaflet_offers(self, conn, store_id: str) -> int:
+        conn.execute(
+            """
+            DELETE FROM matches
+            WHERE offer_id IN (SELECT id FROM offers WHERE source = 'leaflet')
+            """
+        )
         conn.execute("DELETE FROM offers WHERE source = 'leaflet'")
         count = 0
         with LeafletClient(self.settings, store_id=store_id) as leaflet:

@@ -66,15 +66,27 @@
     {% endif %}
   </section>
 
+  {% if coupons %}
+  <section class="panel" id="coupons-panel">
+    <h2>Coupons · Lidl Plus</h2>
+    <p class="sync-stamp">Tippen öffnet den Coupon in der App (Universal Link, best-effort).</p>
+    <div class="coupon-list">
+      {% for coupon in coupons %}
+      {% include "_coupon_card.html" %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {% if not matches %}
   <section class="panel empty">
-    <p>Keine Angebote für die aktuelle Woche.</p>
+    <p>Keine Produkt-Treffer für die aktuelle Woche.</p>
   </section>
   {% else %}
 
   {% for source_name, rows in grouped.items() %}
   <section class="panel match-section" data-section-source="{{ source_name }}">
-    <h2>{{ "Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
+    <h2>{{ "Treffer zu Coupons" if source_name == "coupon" else "Filialangebote / Prospekt" }}</h2>
     <div class="match-list">
       {% for row in rows %}
       {% with mode='static' %}

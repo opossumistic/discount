@@ -15,8 +15,23 @@ def _search_query(title: str, brand: str | None) -> str:
     return f"{brand} {title}".strip()
 
 
+def coupon_app_url(raw: dict[str, Any] | None = None, *, promotion_id: str | None = None) -> str:
+    """Universal link that should open Lidl Plus on the coupon detail (best-effort).
+
+    Marketing links use DISC… ids; the promotions API only exposes UUIDs.
+    `/coupons/detail/{promotionId}` is covered by the app's AASA (`*` paths).
+    Falls back to the coupons list if no id is available.
+    """
+    pid = (promotion_id or "").strip()
+    if not pid and isinstance(raw, dict):
+        pid = str(raw.get("promotionId") or raw.get("id") or "").strip()
+    if pid:
+        return f"https://lidlplus.com/coupons/detail/{pid}"
+    return "https://lidlplus.com/coupons"
+
+
 def build_offer_url(*, source: str, title: str, raw: dict[str, Any]) -> str | None:
-    """Best-effort public URL. Store offers have no stable PDP in the API."""
+    """Best-effort public / app URL. Store offers have no stable PDP in the API."""
     if source == "leaflet":
         campaign_id = raw.get("_campaign_id")
         if campaign_id:
@@ -29,9 +44,6 @@ def build_offer_url(*, source: str, title: str, raw: dict[str, Any]) -> str | No
         return None
 
     if source == "coupon":
-        # Universal link into Lidl Plus coupons list (no stable per-coupon deep link
-        # for our UUID promotion IDs). Detail URLs like /coupons/detail/DISC… are
-        # marketing IDs, not the promotions API ids we store.
-        return "https://lidlplus.com/coupons"
+        return coupon_app_url(raw)
 
     return None

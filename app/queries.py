@@ -44,3 +44,18 @@ def query_matches(
     order = SORT_ORDERS.get(sort) or SORT_ORDERS["frequency"]
     sql += f" ORDER BY {order}"
     return conn.execute(sql, params).fetchall()
+
+
+def query_coupons(conn) -> list[Any]:
+    """All in-store coupons for the Lidl Plus deep-link list."""
+    return conn.execute(
+        """
+        SELECT
+            id, external_id, title, description, brand, image, url,
+            valid_from, valid_to, is_activated, section,
+            offer_price, list_price, savings_amount, savings_pct
+        FROM offers
+        WHERE source = 'coupon'
+        ORDER BY is_activated ASC, title ASC
+        """
+    ).fetchall()

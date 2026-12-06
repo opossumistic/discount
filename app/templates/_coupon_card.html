@@ -1,0 +1,23 @@
+{# Expects: coupon row with url, title, … #}
+<article class="coupon-card{% if coupon.is_activated %} is-activated{% endif %}">
+  {% if coupon.image %}
+  <img class="thumb" src="{{ coupon.image }}" alt="" loading="lazy">
+  {% endif %}
+  <div class="body">
+    <h3 class="product-title">{{ coupon.title }}</h3>
+    {% if coupon.description %}
+    <p class="offer-line">{{ coupon.description }}</p>
+    {% endif %}
+    <p class="coupon-meta">
+      {% if coupon.is_activated %}<span class="pill on">aktiviert</span>{% endif %}
+      {% if coupon.valid_from or coupon.valid_to %}
+      {{ coupon.valid_from|de_date }} – {{ coupon.valid_to|de_date }}
+      {% endif %}
+    </p>
+    {% if coupon.url %}
+    <p class="coupon-actions">
+      <a class="btn-app" href="{{ coupon.url }}" target="_blank" rel="noopener noreferrer">In Lidl Plus öffnen</a>
+    </p>
+    {% endif %}
+  </div>
+</article>
