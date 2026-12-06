@@ -91,12 +91,25 @@ jobs:
           SFTP_HOST: ${{ secrets.SFTP_HOST }}
           SFTP_PORT: ${{ secrets.SFTP_PORT }}
           SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
-          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          # Prefer SSHPASS env (-e): sshpass -p breaks on some password chars.
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq sshpass
+          missing=0
+          for v in SFTP_HOST SFTP_USERNAME SSHPASS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret/env $v is empty"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          # Non-leaking sanity: length only (catches truncated / empty paste).
+          echo "SFTP auth: user=${SFTP_USERNAME} host=${SFTP_HOST} port=${SFTP_PORT:-22} pass_len=${#SSHPASS}"
           REMOTE_DIR="${SFTP_REMOTE_PATH:-discount}"
           REMOTE_DIR="${REMOTE_DIR#/}"
           REMOTE_DIR="${REMOTE_DIR%/}"
@@ -119,8 +132,10 @@ jobs:
             "put site/index.html" \
             "put site/style.css" \
             "bye" > /tmp/sftp-batch.txt
-          sshpass -p "$SFTP_PASSWORD" sftp \
+          sshpass -e sftp \
             -P "${SFTP_PORT:-22}" \
+            -oPreferredAuthentications=password \
+            -oPubkeyAuthentication=no \
             -oStrictHostKeyChecking=accept-new \
             -b /tmp/sftp-batch.txt \
             "${SFTP_USERNAME}@${SFTP_HOST}"
