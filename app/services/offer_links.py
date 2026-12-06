@@ -29,9 +29,9 @@ def build_offer_url(*, source: str, title: str, raw: dict[str, Any]) -> str | No
         return None
 
     if source == "coupon":
-        query = _search_query(title, raw.get("brand"))
-        if query:
-            return f"https://www.lidl.de/q/search?q={quote_plus(query)}"
-        return None
+        # Universal link into Lidl Plus coupons list (no stable per-coupon deep link
+        # for our UUID promotion IDs). Detail URLs like /coupons/detail/DISC… are
+        # marketing IDs, not the promotions API ids we store.
+        return "https://lidlplus.com/coupons"
 
     return None
