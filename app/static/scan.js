@@ -212,6 +212,29 @@
     );
   }
 
+  function finishIdle(statusMsg, isErr) {
+    state.locked = false;
+    if (els.againBtn) els.againBtn.hidden = false;
+    if (statusMsg) setStatus(statusMsg, !!isErr);
+    stopScanner();
+  }
+
+  function showMiss(ean, off, reason) {
+    var html = "<section class=\"panel scan-result-panel\">";
+    html += "<h2>Kein Treffer in der Kaufhistorie</h2>";
+    html += "<p class=\"sync-stamp\">EAN " + escapeHtml(ean);
+    if (off && off.query) html += " · OFF: " + escapeHtml(off.query);
+    html += "</p>";
+    html += "<p class=\"muted\">" + escapeHtml(reason || "Artikel ist nicht in deiner Lidl-Plus-Historie (oder Non‑Lidl).") + "</p>";
+    html += "</section>";
+    if (els.results) els.results.innerHTML = html;
+    if (els.confirm) {
+      els.confirm.hidden = true;
+      els.confirm.innerHTML = "";
+    }
+    finishIdle("Kein Historie-Treffer — erneut scannen oder schließen.", true);
+  }
+
   function showProductResult(product, meta) {
     var matches = offersForProduct(product);
     var primaryKeys = {};
@@ -252,9 +275,10 @@
       els.confirm.hidden = true;
       els.confirm.innerHTML = "";
     }
-    if (els.againBtn) els.againBtn.hidden = false;
-    state.locked = false;
-    stopScanner();
+    finishIdle(
+      meta && meta.ean ? "Bekannter Code → " + product.name : "Zuordnung: " + product.name,
+      false
+    );
   }
 
   function showConfirm(ean, off, candidates) {
@@ -286,15 +310,12 @@
           var idx = Number(btn.getAttribute("data-idx"));
           if (idx < 0) {
             els.confirm.hidden = true;
-            setStatus("Nicht zugeordnet.", false);
-            state.locked = false;
-            if (modalMode) startScanner();
+            showMiss(ean, off, "Du hast keins der Vorschläge gewählt.");
             return;
           }
           var chosen = candidates[idx].product;
           persistEan(ean, chosen.art_id).then(function () {
             showProductResult(chosen, { ean: ean, offQuery: off && off.query });
-            setStatus("Gespeichert: " + chosen.name, false);
           });
         });
       });
@@ -359,7 +380,6 @@
       var product = findProduct(mapped);
       if (product) {
         showProductResult(product, { ean: ean });
-        setStatus("Bekannter Code → " + product.name, false);
         return;
       }
     }
@@ -367,25 +387,31 @@
     lookupOff(ean)
       .then(function (off) {
         if (!off || !off.ok) {
-          setStatus("Nicht in Open Food Facts: " + ean, true);
-          state.locked = false;
-          if (modalMode) startScanner();
+          showMiss(
+            ean,
+            null,
+            "Nicht in Open Food Facts — und ohne OFF-Name kein Historie-Match."
+          );
           return;
         }
         var candidates = rankProducts(off);
         if (!candidates.length) {
-          setStatus("Kein passendes Produkt in deiner Historie für „" + (off.query || "") + "“.", true);
-          state.locked = false;
-          if (modalMode) startScanner();
+          showMiss(
+            ean,
+            off,
+            "OFF kennt „" + (off.query || "?") + "“, aber nichts Passendes in deiner Lidl-Kaufhistorie."
+          );
           return;
         }
         showConfirm(ean, off, candidates);
         setStatus("Bitte Produkt bestätigen (Top " + candidates.length + ").", false);
       })
       .catch(function (err) {
-        setStatus("Lookup fehlgeschlagen: " + (err && err.message ? err.message : err), true);
-        state.locked = false;
-        if (modalMode) startScanner();
+        showMiss(
+          ean,
+          null,
+          "Lookup fehlgeschlagen: " + (err && err.message ? err.message : err)
+        );
       });
   }
 
