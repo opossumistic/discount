@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   schedule:
-    # Daily 06:30 UTC ≈ 07:30 Europe/Berlin (CET)
-    - cron: "30 6 * * *"
+    # Daily 06:00 Europe/Berlin (DST-safe via timezone)
+    - cron: "0 6 * * *"
+      timezone: "Europe/Berlin"
   workflow_dispatch:
 
 concurrency:
