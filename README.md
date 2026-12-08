@@ -70,7 +70,8 @@ Coupon-Activate nur lokal / in der Lidl-App.
 | `SFTP_REMOTE_PATH` | **`public_html/discount`** (Login-Root `/`, Webroot darunter; Ordner existiert bereits) |
 | `LIDL_STORE_ID` | optional, Default `DE1266` |
 
-Workflow: `.github/workflows/deploy.yml` — täglich 06:00 Europe/Berlin + Push auf `main` + manuell.
+Workflow: `.github/workflows/deploy.yml` — täglich 06:17 Europe/Berlin + Push auf `main` + manuell.
+(GHA-Schedule kann Jobs zur vollen Stunde droppen; deshalb `:17`.)
 
 Lokal Static testen:
 
