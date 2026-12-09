@@ -6,8 +6,8 @@ on:
   schedule:
     # Off the hour (:17) — GHA often delays/drops jobs at minute 0.
     # Touching cron also re-registers the schedule (GHA quirk).
-    - cron: "17 6 * * *"
-      timezone: "Europe/Berlin"
+    - cron: '17 10 * * *'
+      timezone: 'Europe/Berlin'
   workflow_dispatch:
 
 concurrency:
