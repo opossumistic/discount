@@ -1,0 +1,5 @@
+# Fine-grained PAT (GitHub → Settings → Developer settings → Personal access tokens).
+# Resource owner: your user. Repository access: only opossumistic/discount.
+# Permissions: Actions → Read and write. Paste the token alone on the next line
+# (no quotes). Copy to .github_dispatch_token on the host — never commit that file.
+github_pat_REPLACE_ME

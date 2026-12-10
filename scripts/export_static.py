@@ -133,13 +133,17 @@ def main() -> int:
     private = out_dir / "private"
     private.mkdir(parents=True, exist_ok=True)
     shutil.copy2(hosting / "private" / ".htaccess", private / ".htaccess")
-    # Do not ship ignore/watch/ean_map — live files on the host must survive deploys.
+    shutil.copy2(
+        hosting / "private" / "dispatch-gha.php",
+        private / "dispatch-gha.php",
+    )
+    # Do not ship ignore/watch/ean_map/token — live files on the host must survive deploys.
 
     print(
         f"Wrote {out_dir / 'index.html'} ({len(matches)} matches), "
         f"{out_dir / 'stats.html'}, {out_dir / 'scan.html'}, "
         f"catalog ({len(catalog['products'])} products / {len(catalog['offers'])} offers), "
-        f"ignore.php, watch.php, ean.php"
+        f"ignore.php, watch.php, ean.php, private/dispatch-gha.php"
     )
     return 0
 

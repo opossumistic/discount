@@ -3,11 +3,8 @@ name: Deploy static dashboard
 on:
   push:
     branches: [main]
-  schedule:
-    # Off the hour (:17) — GHA often delays/drops jobs at minute 0.
-    # Touching cron also re-registers the schedule (GHA quirk).
-    - cron: '17 10 * * *'
-      timezone: 'Europe/Berlin'
+  # Primary schedule: Hetzner cron → private/dispatch-gha.php → workflow_dispatch.
+  # Native GHA schedule is best-effort (delay/drop) — do not rely on it.
   workflow_dispatch:
 
 concurrency:
@@ -165,7 +162,7 @@ jobs:
         run: python -m scripts.export_static
 
       # Jobboard-style wlixcc + rsyncArgs so contents land in remote_path (not …/site).
-      # Exclude live lists so deploys never wipe remote private/*_art_ids / ean_map.
+      # Exclude live private/* so deploys never wipe host lists / dispatch token / log.
       - name: Deploy via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:
@@ -177,4 +174,4 @@ jobs:
           local_path: ./site/
           remote_path: ${{ steps.sftp.outputs.path }}
           sftp_only: true
-          rsyncArgs: --exclude=.DS_Store --exclude=private/ignored_art_ids --exclude=private/watched_art_ids --exclude=private/ean_map
+          rsyncArgs: --exclude=.DS_Store --exclude=private/ignored_art_ids --exclude=private/watched_art_ids --exclude=private/ean_map --exclude=private/.github_dispatch_token --exclude=private/dispatch.log

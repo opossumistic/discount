@@ -3,6 +3,8 @@ data/*
 !data/ignored_art_ids
 !data/watched_art_ids
 site/
+hosting/private/.github_dispatch_token
+hosting/private/dispatch.log
 __pycache__/
 *.pyc
 .venv/

@@ -70,8 +70,31 @@ Coupon-Activate nur lokal / in der Lidl-App.
 | `SFTP_REMOTE_PATH` | **`public_html/discount`** (Login-Root `/`, Webroot darunter; Ordner existiert bereits) |
 | `LIDL_STORE_ID` | optional, Default `DE1266` |
 
-Workflow: `.github/workflows/deploy.yml` — täglich 06:17 Europe/Berlin + Push auf `main` + manuell.
-(GHA-Schedule kann Jobs zur vollen Stunde droppen; deshalb `:17`.)
+Workflow: `.github/workflows/deploy.yml` — Push auf `main` + manuell (`workflow_dispatch`).
+**Täglicher Sync:** Hetzner-Cron triggert denselben Workflow per API (nicht natives GHA-`schedule` — das ist unzuverlässig).
+
+#### Hetzner-Cron → GitHub (Primärtrigger)
+
+**PAT** = *Personal Access Token*: ein Geheimnis von GitHub, mit dem Scripts die API aufrufen dürfen (hier: Workflow starten). Kein Passwort-Login; Scope eng halten.
+
+1. **Fine-grained PAT anlegen**  
+   GitHub → Settings → Developer settings → [Personal access tokens](https://github.com/settings/personal-access-tokens) → Fine-grained token  
+   - Repository access: nur `opossumistic/discount`  
+   - Permissions: **Actions → Read and write** (sonst nichts)  
+   - Expiration setzen (z.B. 90 Tage) und Token einmalig kopieren
+
+2. **Token auf dem Host** (SFTP, Ordner existiert nach erstem Deploy):  
+   `public_html/discount/private/.github_dispatch_token`  
+   Eine Zeile = der PAT, Rechte möglichst `600`. Vorlage: `hosting/private/.github_dispatch_token.example`  
+   Datei liegt hinter `private/.htaccess` (HTTP denied) und wird bei Deploys **nicht** überschrieben.
+
+3. **Cron im Hetzner-Panel** (PHP-CLI wie Jobboard, Pfad/`php84` anpassen):
+
+```cron
+17 6 * * * /usr/bin/php84 /usr/www/users/<user>/public_html/discount/private/dispatch-gha.php
+```
+
+4. **Smoke-Test** (SSH/Cron „jetzt ausführen“ oder einmalig per CLI): Script muss `OK dispatched…` nach `private/dispatch.log` schreiben; in GitHub → Actions erscheint ein Lauf mit Event **`workflow_dispatch`**.
 
 Lokal Static testen:
 
