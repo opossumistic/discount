@@ -7,8 +7,8 @@ declare(strict_types=1);
  * CLI only — not for HTTP. Token file (one line, never commit):
  *   private/.github_dispatch_token
  *
- * Cron example (adjust user path + php binary):
- *   17 6 * * * /usr/bin/php84 /usr/www/users/<user>/public_html/discount/private/dispatch-gha.php
+ * Cron example (Hetzner path + php binary):
+ *   17 6 * * * /usr/bin/php84 /usr/www/users/freundmc/discount/private/dispatch-gha.php
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -90,5 +90,5 @@ if ($status < 200 || $status >= 300) {
     exit(1);
 }
 
-log_line($logFile, "OK dispatched workflow={$WORKFLOW} ref={$REF} http={$status}");
+log_line($logFile, 'OK dispatched workflow=' . WORKFLOW . ' ref=' . REF . ' http=' . $status);
 exit(0);

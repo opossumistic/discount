@@ -91,8 +91,10 @@ Workflow: `.github/workflows/deploy.yml` — Push auf `main` + manuell (`workflo
 3. **Cron im Hetzner-Panel** (PHP-CLI wie Jobboard, Pfad/`php84` anpassen):
 
 ```cron
-17 6 * * * /usr/bin/php84 /usr/www/users/<user>/public_html/discount/private/dispatch-gha.php
+17 6 * * * /usr/bin/php84 /usr/www/users/freundmc/discount/private/dispatch-gha.php
 ```
+
+(Pfad ohne `public_html/` — Login-Home zeigt bei dir direkt auf den Webroot-Tree; SFTP-`public_html/discount` und Panel-Pfad `/usr/www/users/freundmc/discount` sind dieselbe Location.)
 
 4. **Smoke-Test** (SSH/Cron „jetzt ausführen“ oder einmalig per CLI): Script muss `OK dispatched…` nach `private/dispatch.log` schreiben; in GitHub → Actions erscheint ein Lauf mit Event **`workflow_dispatch`**.
 
